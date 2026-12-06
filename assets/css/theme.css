@@ -1,0 +1,455 @@
+/* assets/css/theme.css */
+/* 成語文豪學院 — 國小繪本書院風主視覺＋未來多主題擴充變數接口 */
+
+:root,
+html[data-theme="academy"] {
+  --bg-paper: #F8F2E6;
+  --bg-paper-dark: #F1E7D5;
+  --bg-dot: rgba(160, 136, 102, 0.14);
+  --surface-card: #FFFDF9;
+  --border-subtle: #E5D9C4;
+  --ink-primary: #23374D;
+  --ink-primary-light: #304D6D;
+  --accent-cinnabar: #C8533B;
+  --accent-cinnabar-hover: #A43D28;
+  --accent-gilded: #D9922B;
+  --accent-jade: #3F7E5C;
+  --text-main: #25221E;
+  --text-muted: #6B6258;
+}
+
+/* 預留未來多主題擴充範例：青瓷雅韻（之後可在 themes.js 開放） */
+html[data-theme="celadon"] {
+  --bg-paper: #F4F8F6;
+  --bg-paper-dark: #E6F0EC;
+  --bg-dot: #D1E3DC;
+  --surface-card: #FFFFFF;
+  --border-subtle: #D5E5DE;
+  --ink-primary: #174B45;
+  --ink-primary-light: #22665E;
+  --accent-cinnabar: #B84A39;
+  --accent-cinnabar-hover: #963829;
+  --accent-gilded: #CA8A04;
+  --accent-jade: #0F766E;
+  --text-main: #1F2937;
+  --text-muted: #4B5E58;
+}
+
+body {
+  background-color: var(--bg-paper);
+  color: var(--text-main);
+  font-family: "Noto Sans TC", "Inter", sans-serif;
+  background-image:
+    radial-gradient(var(--bg-dot) 1px, transparent 1px),
+    linear-gradient(180deg, #FBF7EE 0%, #F4ECDD 100%);
+  background-size: 26px 26px, 100% 100%;
+  background-attachment: fixed;
+}
+
+.academy-header {
+  background-color: rgba(251, 247, 238, 0.93);
+  border-bottom: 1.5px solid #E5D9C4;
+}
+
+.academy-card {
+  background: var(--surface-card);
+  border: 1.5px solid var(--border-subtle);
+  border-radius: 1.25rem;
+  box-shadow: 0 8px 24px -14px rgba(48, 36, 20, 0.16);
+}
+
+.academy-card-hover {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+.academy-card-hover:hover {
+  transform: translateY(-3px);
+  border-color: #C9B799;
+  box-shadow: 0 18px 34px -14px rgba(35, 55, 77, 0.18);
+}
+
+/* ==================== 繪本書院風核心元件 ==================== */
+.seal-stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #C8533B;
+  color: #B4422B;
+  background: rgba(200, 83, 59, 0.08);
+  border-radius: 6px;
+  font-family: "Noto Serif TC", serif;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+}
+
+.btn-storybook {
+  border-bottom: 4px solid rgba(0, 0, 0, 0.2);
+  transition: transform 0.12s ease, border-bottom-width 0.12s ease, filter 0.15s ease;
+}
+
+.btn-storybook:hover {
+  filter: brightness(1.04);
+}
+
+.btn-storybook:active {
+  transform: translateY(2px);
+  border-bottom-width: 2px;
+}
+
+/* 單層導覽書籤底線 */
+.desktop-nav-btn {
+  position: relative;
+  padding: 0.5rem 0.85rem;
+  font-weight: 700;
+  color: #6B6258;
+  border-radius: 0.65rem;
+  transition: color 0.18s ease, background-color 0.18s ease;
+}
+
+.desktop-nav-btn:hover {
+  color: #23374D;
+  background-color: rgba(241, 231, 213, 0.65);
+}
+
+.desktop-nav-btn.is-active {
+  color: #18283B;
+  font-weight: 900;
+  background-color: transparent;
+}
+
+.desktop-nav-btn.is-active::after {
+  content: "";
+  position: absolute;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0;
+  height: 3px;
+  border-radius: 999px;
+  background: #C8533B;
+}
+
+/* 統一五大主分頁繪本橫幅（標準模式 296px 高度完全一致） */
+.hero-banner-wrap {
+  position: relative;
+  overflow: hidden;
+  border-radius: 26px;
+  border: 1.5px solid #E2D5BE;
+  background-color: #FBF6EC;
+  box-shadow: 0 18px 40px -20px rgba(48, 36, 20, 0.24);
+  min-height: 256px;
+}
+
+@media (min-width: 640px) {
+  .hero-banner-wrap {
+    height: 296px;
+    min-height: 296px;
+  }
+
+  html[data-font-scale="large"] .hero-banner-wrap {
+    height: auto !important;
+    min-height: 296px !important;
+  }
+}
+
+.hero-banner-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right center;
+  pointer-events: none;
+}
+
+.hero-banner-art-spot {
+  position: absolute;
+  right: 1.25rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 245px;
+  height: 245px;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.hero-banner-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(251, 246, 236, 0.96) 0%,
+    rgba(251, 246, 236, 0.89) 44%,
+    rgba(251, 246, 236, 0.16) 68%,
+    rgba(251, 246, 236, 0) 100%
+  );
+  pointer-events: none;
+}
+
+.blend-paper {
+  mix-blend-mode: multiply;
+}
+
+/* 3D 翻轉卡片特效 */
+.perspective-1000 {
+  perspective: 1100px;
+}
+
+.transform-style-3d {
+  transform-style: preserve-3d;
+  transition: transform 0.58s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+/* 卡牌流光與稀有度效果 */
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.ssr-foil {
+  background: linear-gradient(110deg, #fef3c7 20%, #fde68a 40%, #ffffff 50%, #fde68a 60%, #fef3c7 80%);
+  background-size: 200% 100%;
+  animation: shimmer 2.6s infinite linear;
+}
+
+/* 自訂捲軸 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-paper-dark);
+}
+
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* 進場微動畫 */
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeSlideUp 0.24s ease-out both;
+}
+
+/* 語音按鈕微互動 */
+.speak-btn:active {
+  transform: scale(0.95);
+}
+
+/* 九宮格按鈕互動 */
+.grid-tile {
+  transition: transform 0.14s ease, background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.grid-tile:active {
+  transform: scale(0.94);
+}
+
+/* ==================== 全站統一 5 級文字系統（標準字 方案A ／ 大字護眼 方案B） ==================== */
+:root,
+html[data-font-scale="standard"] {
+  --fs-page-title: 1.25rem;      /* 20px (手機) */
+  --fs-section-title: 1.125rem;  /* 18px (手機) */
+  --fs-desc: 0.875rem;           /* 14px */
+  --fs-control: 0.875rem;        /* 14px */
+  --fs-caption: 0.75rem;         /* 12px */
+  --fs-reading: 1rem;            /* 16px */
+  --lh-desc: 1.65;
+  --lh-reading: 2.3;
+}
+
+@media (min-width: 640px) {
+  :root,
+  html[data-font-scale="standard"] {
+    --fs-page-title: 1.5rem;     /* 24px (桌機) */
+    --fs-section-title: 1.25rem; /* 20px (桌機) */
+    --fs-desc: 0.875rem;         /* 14px */
+    --fs-control: 0.875rem;      /* 14px */
+    --fs-caption: 0.75rem;       /* 12px */
+    --fs-reading: 1.125rem;      /* 18px */
+  }
+}
+
+html[data-font-scale="large"] {
+  --fs-page-title: 1.5rem;       /* 24px (手機) */
+  --fs-section-title: 1.3125rem; /* 21px (手機) */
+  --fs-desc: 1rem;               /* 16px (手機) */
+  --fs-control: 1rem;            /* 16px (手機) */
+  --fs-caption: 0.875rem;        /* 14px (手機) */
+  --fs-reading: 1.1875rem;       /* 19px (手機) */
+  --lh-desc: 1.75;
+  --lh-reading: 2.4;
+}
+
+@media (min-width: 640px) {
+  html[data-font-scale="large"] {
+    --fs-page-title: 1.75rem;    /* 28px (桌機) */
+    --fs-section-title: 1.5rem;  /* 24px (桌機) */
+    --fs-desc: 1.0625rem;        /* 17px (桌機) */
+    --fs-control: 1.0625rem;     /* 17px (桌機) */
+    --fs-caption: 0.9375rem;     /* 15px (桌機) */
+    --fs-reading: 1.375rem;      /* 22px (桌機) */
+  }
+}
+
+.ui-page-title {
+  font-size: var(--fs-page-title) !important;
+  line-height: 1.35;
+}
+
+.ui-section-title {
+  font-size: var(--fs-section-title) !important;
+  line-height: 1.4;
+}
+
+.ui-desc {
+  font-size: var(--fs-desc) !important;
+  line-height: var(--lh-desc);
+}
+
+.ui-control {
+  font-size: var(--fs-control) !important;
+  line-height: 1.45;
+}
+
+.ui-caption {
+  font-size: var(--fs-caption) !important;
+  line-height: 1.55;
+}
+
+.ui-reading-text {
+  font-size: var(--fs-reading) !important;
+  line-height: var(--lh-reading);
+}
+
+/* 大字護眼模式：全域同步放大內容區 (#app-view) 與所有彈窗內的原生 Tailwind 文字（不動外框間距、不影響頂部導覽與填字棋盤格） */
+html[data-font-scale="large"] #app-view .text-\[10px\]:not(i),
+html[data-font-scale="large"] [id$="-modal"] .text-\[10px\]:not(i) {
+  font-size: 0.75rem !important;
+  line-height: 1.45 !important;
+}
+
+html[data-font-scale="large"] #app-view .text-\[11px\]:not(i),
+html[data-font-scale="large"] [id$="-modal"] .text-\[11px\]:not(i) {
+  font-size: 0.875rem !important;
+  line-height: 1.55 !important;
+}
+
+html[data-font-scale="large"] #app-view .text-xs:not(i),
+html[data-font-scale="large"] [id$="-modal"] .text-xs:not(i) {
+  font-size: 0.9375rem !important;
+  line-height: 1.55 !important;
+}
+
+html[data-font-scale="large"] #app-view .text-sm:not(i),
+html[data-font-scale="large"] [id$="-modal"] .text-sm:not(i) {
+  font-size: 1.0625rem !important;
+  line-height: 1.65 !important;
+}
+
+html[data-font-scale="large"] #app-view .text-base:not(i):not([data-cw-r]):not(.grid-tile),
+html[data-font-scale="large"] [id$="-modal"] .text-base:not(i) {
+  font-size: 1.1875rem !important;
+  line-height: 1.65 !important;
+}
+
+html[data-font-scale="large"] #app-view .text-lg:not(i):not([data-cw-r]):not(.grid-tile),
+html[data-font-scale="large"] [id$="-modal"] .text-lg:not(i) {
+  font-size: 1.3125rem !important;
+  line-height: 1.5 !important;
+}
+
+html[data-font-scale="large"] #app-view .text-xl:not(i):not([data-cw-r]):not(.grid-tile),
+html[data-font-scale="large"] [id$="-modal"] .text-xl:not(i) {
+  font-size: 1.5rem !important;
+  line-height: 1.4 !important;
+}
+
+@media (min-width: 640px) {
+  html[data-font-scale="large"] #app-view .sm\:text-xs:not(i),
+  html[data-font-scale="large"] [id$="-modal"] .sm\:text-xs:not(i) {
+    font-size: 0.9375rem !important;
+    line-height: 1.55 !important;
+  }
+
+  html[data-font-scale="large"] #app-view .sm\:text-sm:not(i),
+  html[data-font-scale="large"] [id$="-modal"] .sm\:text-sm:not(i) {
+    font-size: 1.0625rem !important;
+    line-height: 1.65 !important;
+  }
+
+  html[data-font-scale="large"] #app-view .sm\:text-base:not(i):not([data-cw-r]):not(.grid-tile),
+  html[data-font-scale="large"] [id$="-modal"] .sm\:text-base:not(i) {
+    font-size: 1.1875rem !important;
+    line-height: 1.65 !important;
+  }
+
+  html[data-font-scale="large"] #app-view .sm\:text-lg:not(i):not([data-cw-r]):not(.grid-tile),
+  html[data-font-scale="large"] [id$="-modal"] .sm\:text-lg:not(i) {
+    font-size: 1.3125rem !important;
+    line-height: 1.5 !important;
+  }
+}
+
+/* 翻轉學習卡背面捲軸（深藍底搭配細緻半透明捲軸，超長解釋不裁切且可直覺捲動） */
+.fc-back-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(251, 191, 36, 0.55) rgba(255, 255, 255, 0.08);
+  -webkit-overflow-scrolling: touch;
+}
+
+.fc-back-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.fc-back-scroll::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+}
+
+.fc-back-scroll::-webkit-scrollbar-thumb {
+  background: rgba(251, 191, 36, 0.55);
+  border-radius: 999px;
+}
+
+.fc-back-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(251, 191, 36, 0.85);
+}
+
+html[data-font-scale="large"] #app-view .fc-card-wrap {
+  height: 17.5rem;
+}

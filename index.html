@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-TW" data-theme="academy">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>成語文豪學院 CHTIdiom｜台灣成語素養互動特訓平台</title>
+  <script>
+    (() => {
+      try {
+        const savedTheme = localStorage.getItem("chtidiom_active_theme") || "academy";
+        document.documentElement.dataset.theme = savedTheme;
+        const savedFont = localStorage.getItem("chtidiom_font_scale") === "large" ? "large" : "standard";
+        document.documentElement.dataset.fontScale = savedFont;
+      } catch {}
+    })();
+  </script>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans TC & Noto Serif TC & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet" />
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            paper: "#FBF7EE",
+            paperDark: "#F3EADC",
+            indigoInk: "#23374D",
+            indigoLight: "#304D6D",
+            cinnabar: "#C8533B",
+            cinnabarHover: "#A43D28",
+            gilded: "#D9922B",
+            gildedLight: "#FEF3C7",
+            jade: "#3F7E5C",
+            inkText: "#25221E",
+            mutedText: "#6B6258"
+          },
+          fontFamily: {
+            sans: ['"Noto Sans TC"', "Inter", "sans-serif"],
+            serif: ['"Noto Serif TC"', "serif"]
+          },
+          boxShadow: {
+            academy: "0 10px 26px -12px rgba(48, 36, 20, 0.16)",
+            "card-hover": "0 20px 34px -14px rgba(35, 55, 77, 0.18)"
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="stylesheet" href="./assets/css/theme.css?v=20261206c" />
+</head>
+<body class="min-h-screen flex flex-col selection:bg-indigoInk selection:text-white">
+
+  <!-- ==================== 單層繪本書院頂部導覽列 ==================== -->
+  <header class="sticky top-0 z-40 backdrop-blur-md academy-header">
+    <div class="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- 左側：朱紅落款印章 Logo -->
+      <button type="button" id="brand-home-btn" class="flex items-center gap-2.5 text-left cursor-pointer group shrink-0">
+        <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-cinnabar text-white flex items-center justify-center shadow-sm border border-cinnabarHover/40 shrink-0 group-hover:rotate-[-3deg] transition-transform">
+          <span class="font-serif font-black text-base sm:text-lg tracking-tighter">文豪</span>
+        </div>
+        <div>
+          <div class="font-serif font-black text-base sm:text-lg text-indigoInk tracking-wide leading-tight" data-theme-copy="app.title">成語文豪學院</div>
+          <p class="text-[11px] text-mutedText hidden sm:block leading-tight mt-0.5">分級成語素養互動學習平台</p>
+        </div>
+      </button>
+
+      <!-- 中央：單列主導覽書籤（由 router.js 動態渲染） -->
+      <nav id="desktop-nav-menu" class="hidden md:flex items-center gap-0.5" aria-label="主導覽"></nav>
+
+      <!-- 右側：點數膠囊 ＋ 貓咪小書生頭像設定選單 -->
+      <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <div class="flex items-center gap-1.5 bg-[#FFFDF9] border border-[#E5D9C4] px-2.5 sm:px-3 py-1.5 rounded-full text-xs shadow-sm">
+          <i class="fa-solid fa-coins text-gilded"></i>
+          <strong id="top-bind-points" class="font-black text-indigoInk text-sm leading-none" data-bind="user.points">0</strong>
+          <span class="hidden sm:inline text-mutedText font-bold">點</span>
+        </div>
+
+        <div class="relative">
+          <button
+            type="button"
+            id="avatar-menu-btn"
+            aria-expanded="false"
+            aria-haspopup="true"
+            class="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full bg-[#FFFDF9] border border-[#E5D9C4] hover:border-indigoInk/40 transition shadow-sm cursor-pointer"
+          >
+            <span class="relative shrink-0">
+              <img id="top-avatar-img" src="./assets/img/storybook/mascot-avatar.jpg" alt="學員頭像" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='./assets/img/storybook/mascot-avatar.jpg';}" class="w-7 h-7 rounded-full object-cover border border-amber-300" />
+              <span id="top-mute-dot" class="hidden absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-cinnabar border-2 border-white" title="目前已靜音"></span>
+            </span>
+            <span id="top-avatar-label" class="text-xs font-black text-indigoInk hidden sm:inline max-w-[112px] truncate" data-bind="user.name">試用學員</span>
+            <i class="fa-solid fa-chevron-down text-[10px] text-mutedText"></i>
+          </button>
+
+          <!-- 收納式個人狀態與快捷控制選單（完整保留所有原生 ID 供 UserStore / AccessGate / SoundFX 綁定） -->
+          <div id="avatar-popover" class="hidden absolute right-0 mt-2 w-72 bg-[#FFFDF9] border-[1.5px] border-[#DFD2BC] rounded-2xl shadow-xl p-4 space-y-3 z-50 animate-fade-in">
+            <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#EFE6D6]">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <img id="popover-avatar-img" src="./assets/img/storybook/mascot-avatar.jpg" alt="學員頭像" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='./assets/img/storybook/mascot-avatar.jpg';}" class="w-10 h-10 rounded-full object-cover border border-amber-300 shrink-0" />
+                <div class="min-w-0">
+                  <div id="popover-user-name" class="text-sm font-black text-indigoInk truncate" data-bind="user.name">試用學員</div>
+                  <div class="text-[11px] text-mutedText font-bold truncate">序號：<span id="top-bind-id" class="font-mono text-indigoInk" data-bind="user.id">50TEST</span></div>
+                </div>
+              </div>
+              <span id="header-mode-pill" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 shrink-0">50 題試用模式</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="bg-paperDark/70 border border-[#E7DCC7] rounded-xl px-2.5 py-2">
+                <div class="text-[11px] text-mutedText font-bold flex items-center gap-1">
+                  <i class="fa-solid fa-layer-group text-jade"></i> 收藏卡牌
+                </div>
+                <div class="font-black text-indigoInk mt-0.5">
+                  <strong id="top-bind-cards" data-bind="user.uniqueCards">0</strong>種<span class="text-[11px] font-bold text-mutedText">（<span id="top-bind-card-copies" data-bind="user.totalCards">0</span>張）</span>
+                </div>
+              </div>
+              <div class="bg-paperDark/70 border border-[#E7DCC7] rounded-xl px-2.5 py-2">
+                <div class="text-[11px] text-mutedText font-bold flex items-center gap-1">
+                  <i class="fa-solid fa-pen-nib text-indigoInk"></i> 累計練習
+                </div>
+                <div class="font-black text-indigoInk mt-0.5">
+                  <strong id="top-bind-practice" data-bind="user.totalPractice">0</strong> <span class="text-[11px] font-bold text-mutedText">回合</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <button id="top-font-btn" type="button" class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer bg-paperDark hover:bg-stone-200 border-[#DFD2BC] text-indigoInk" title="目前為標準字，點擊切換「大字護眼」模式" aria-pressed="false">
+                <i class="fa-solid fa-text-height"></i>
+                <span id="top-font-label">標準字</span>
+              </button>
+
+              <button id="top-mute-btn" type="button" class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer bg-paperDark hover:bg-stone-200 border-[#DFD2BC] text-indigoInk" title="聲音已開啟（含音效與語音朗讀），點擊一鍵靜音" aria-pressed="false">
+                <i class="fa-solid fa-volume-high"></i>
+                <span>聲音</span>
+              </button>
+            </div>
+
+            <button id="top-auth-action-btn" type="button" class="w-full bg-cinnabar hover:bg-cinnabarHover text-white text-xs font-black px-3 py-2.5 rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer btn-storybook">
+              <i class="fa-solid fa-key"></i>
+              <span>序號登入</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== 模組動態掛載主視圖 ==================== -->
+  <main id="app-view" class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-6 pb-24 md:pb-10">
+    <div class="flex flex-col items-center justify-center py-20 text-mutedText">
+      <div class="w-10 h-10 border-4 border-stone-200 border-t-indigoInk rounded-full animate-spin mb-3"></div>
+      <p class="text-sm font-bold">成語文豪學院載入中...</p>
+    </div>
+  </main>
+
+  <!-- ==================== 桌機頁尾 ==================== -->
+  <footer class="hidden md:block bg-[#FFFDF9]/90 border-t border-[#E5D9C4] mt-auto py-5">
+    <div class="max-w-6xl mx-auto px-6 flex flex-wrap items-center justify-between gap-3 text-xs text-mutedText">
+      <div>
+        <span class="font-serif font-bold text-indigoInk">成語文豪學院 CHTIdiom</span> — 分級成語素養互動學習平台
+      </div>
+      <div class="text-center font-medium text-mutedText">
+        © 2026 成語文豪學院 CHTIdiom. 版權所有，未經授權請勿轉載。
+      </div>
+      <div class="flex items-center gap-4">
+        <span>客服信箱：<a href="mailto:robertung.edu@gmail.com" class="font-bold text-indigoInk hover:underline">robertung.edu@gmail.com</a></span>
+        <span>客服 LINE：<a href="https://line.me/R/ti/p/@787ubyzm" target="_blank" rel="noopener noreferrer" class="font-bold text-jade hover:underline">@787ubyzm</a></span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== 手機版固定底部導覽列 ==================== -->
+  <nav id="mobile-nav-menu" class="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-[#FFFDF9]/95 backdrop-blur-md border-t border-[#E5D9C4] shadow-[0_-4px_20px_rgba(48,36,20,0.08)] flex justify-around items-center px-1 pt-1.5 pb-[calc(0.4rem+env(safe-area-inset-bottom))]" aria-label="手機主導覽"></nav>
+
+  <!-- ==================== 全域系統提示框 (Toast：最頂層 z-200＋上方置中醒目提示) ==================== -->
+  <div id="global-toast" role="status" aria-live="polite" class="hidden fixed top-20 inset-x-0 mx-auto z-[200] w-[calc(100%-2rem)] max-w-lg bg-indigoInk text-white px-5 py-3.5 rounded-2xl shadow-2xl border-2 border-amber-300/80 flex items-center gap-3 transition-all cursor-pointer">
+    <i id="global-toast-icon" class="fa-solid fa-circle-info text-amber-300 text-lg shrink-0"></i>
+    <span id="global-toast-msg" class="text-sm sm:text-base font-black leading-snug flex-1"></span>
+    <span class="text-white/70 hover:text-white text-xs font-bold shrink-0" aria-hidden="true"><i class="fa-solid fa-xmark"></i></span>
+  </div>
+
+  <!-- 核心全域狀態管理 -->
+  <script src="./js/userStore.js?v=20261206d"></script>
+  <script>
+    (() => {
+      let toastTimer = null;
+      const TOAST_BASE = "fixed top-20 inset-x-0 mx-auto z-[200] w-[calc(100%-2rem)] max-w-lg px-5 py-3.5 rounded-2xl shadow-2xl border-2 flex items-center gap-3 transition-all cursor-pointer animate-fade-in";
+      const toastBoxEl = document.getElementById("global-toast");
+      if (toastBoxEl) {
+        toastBoxEl.addEventListener("click", () => {
+          toastBoxEl.classList.add("hidden");
+          clearTimeout(toastTimer);
+        });
+      }
+      window.showToast = (message, type = "info") => {
+        const box = document.getElementById("global-toast");
+        const msgEl = document.getElementById("global-toast-msg");
+        const iconEl = document.getElementById("global-toast-icon");
+        if (!box || !msgEl) return;
+        msgEl.textContent = String(message || "");
+        let toneCls = "bg-indigoInk text-white border-amber-300/80";
+        let iconCls = "fa-solid fa-circle-info text-amber-300 text-lg shrink-0";
+        if (type === "success") {
+          toneCls = "bg-emerald-700 text-white border-emerald-300";
+          iconCls = "fa-solid fa-circle-check text-emerald-200 text-lg shrink-0";
+        } else if (type === "error") {
+          toneCls = "bg-cinnabar text-white border-rose-200";
+          iconCls = "fa-solid fa-circle-exclamation text-rose-100 text-lg shrink-0";
+        } else if (type === "warn") {
+          toneCls = "bg-amber-600 text-white border-amber-200";
+          iconCls = "fa-solid fa-triangle-exclamation text-amber-100 text-lg shrink-0";
+        }
+        box.className = `${TOAST_BASE} ${toneCls}`;
+        if (iconEl) iconEl.className = iconCls;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => box.classList.add("hidden"), 4000);
+      };
+
+      const DEFAULT_AVATAR_IMG = "./assets/img/storybook/mascot-avatar.jpg";
+      function normalizeAvatarUrl(rawUrl) {
+        const url = String(rawUrl || "").trim();
+        if (!url) return "";
+        const m = url.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/raw\/(.+)$/i);
+        return m ? `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}` : url;
+      }
+
+      function applyTopBarValues(payload = {}) {
+        const idEl = document.getElementById("top-bind-id");
+        const avatarLabelEl = document.getElementById("top-avatar-label");
+        const popNameEl = document.getElementById("popover-user-name");
+        const topAvImg = document.getElementById("top-avatar-img");
+        const popAvImg = document.getElementById("popover-avatar-img");
+        const ptsEl = document.getElementById("top-bind-points");
+        const uniqueCardsEl = document.getElementById("top-bind-cards");
+        const totalCardsEl = document.getElementById("top-bind-card-copies");
+        const practiceEl = document.getElementById("top-bind-practice");
+
+        if (payload.id !== undefined && idEl) idEl.textContent = String(payload.id || "50TEST");
+        if (payload.displayName !== undefined) {
+          const cleanName = String(payload.displayName || payload.id || "試用學員").trim() || "試用學員";
+          if (avatarLabelEl) avatarLabelEl.textContent = cleanName;
+          if (popNameEl) popNameEl.textContent = cleanName;
+        }
+        if (payload.avatarUrl !== undefined) {
+          const nextSrc = normalizeAvatarUrl(payload.avatarUrl) || DEFAULT_AVATAR_IMG;
+          [topAvImg, popAvImg].forEach((img) => {
+            if (!img) return;
+            if (img.getAttribute("src") !== nextSrc) {
+              delete img.dataset.fb;
+              img.setAttribute("src", nextSrc);
+            }
+          });
+        }
+        if (payload.points !== undefined && ptsEl) ptsEl.textContent = String(Number(payload.points ?? 0));
+        if (payload.uniqueCards !== undefined && uniqueCardsEl) uniqueCardsEl.textContent = String(Number(payload.uniqueCards ?? 0));
+        if (payload.totalCards !== undefined && totalCardsEl) totalCardsEl.textContent = String(Number(payload.totalCards ?? 0));
+        if (payload.practiceCount !== undefined && practiceEl) practiceEl.textContent = String(Number(payload.practiceCount ?? 0));
+      }
+
+      function syncFontScaleButton(scale) {
+        const btn = document.getElementById("top-font-btn");
+        const label = document.getElementById("top-font-label");
+        const isLarge = scale === "large";
+        document.documentElement.dataset.fontScale = isLarge ? "large" : "standard";
+        if (!btn) return;
+        btn.setAttribute("aria-pressed", isLarge ? "true" : "false");
+        btn.title = isLarge
+          ? "目前為大字護眼模式，點擊切回標準字"
+          : "目前為標準字，點擊切換「大字護眼」模式";
+        btn.className = isLarge
+          ? "flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl border text-xs font-black transition-all cursor-pointer bg-amber-100 hover:bg-amber-200 border-amber-400 text-amber-950"
+          : "flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer bg-paperDark hover:bg-stone-200 border-[#DFD2BC] text-indigoInk";
+        if (label) label.textContent = isLarge ? "大字護眼" : "標準字";
+      }
+
+      function syncFromUserStore() {
+        if (!window.UserStore) return;
+        const snap = UserStore.getState();
+        const p = snap.profile || {};
+        const cardsObj = p.cards || {};
+        const uniqueCards = Object.values(cardsObj).filter((n) => Number(n || 0) > 0).length;
+        const totalCards = Object.values(cardsObj).reduce((sum, n) => sum + Number(n || 0), 0);
+        const practiceCount = Number(p.practiceStats?.totalCount || 0);
+        const uid = snap.userId || "50TEST";
+        const displayName = String(p.name || "").trim() || (uid === "50TEST" ? "試用學員" : uid);
+
+        applyTopBarValues({
+          id: uid,
+          displayName,
+          avatarUrl: p.avatarUrl || "",
+          points: Number(p.points ?? 0),
+          uniqueCards,
+          totalCards,
+          practiceCount
+        });
+        syncFontScaleButton(UserStore.getFontScale?.() || "standard");
+        UserStore.refreshDOM();
+        if (window.AccessGate && typeof window.AccessGate.syncAuthHeaderButton === "function") {
+          window.AccessGate.syncAuthHeaderButton();
+        }
+      }
+
+      window.__setTopBarStatus = applyTopBarValues;
+      window.forceSyncHeaderFromStore = syncFromUserStore;
+
+      // 頭像設定彈窗展開與收合
+      const avatarMenuBtn = document.getElementById("avatar-menu-btn");
+      const avatarPopover = document.getElementById("avatar-popover");
+      const closeAvatarPopover = () => {
+        if (avatarPopover) avatarPopover.classList.add("hidden");
+        if (avatarMenuBtn) avatarMenuBtn.setAttribute("aria-expanded", "false");
+      };
+      if (avatarMenuBtn && avatarPopover) {
+        avatarMenuBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const willOpen = avatarPopover.classList.contains("hidden");
+          avatarPopover.classList.toggle("hidden", !willOpen);
+          avatarMenuBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+        });
+        avatarPopover.addEventListener("click", (e) => e.stopPropagation());
+        document.addEventListener("click", closeAvatarPopover);
+        document.addEventListener("keydown", (e) => {
+          if (e.key === "Escape") closeAvatarPopover();
+        });
+      }
+
+      const fontBtn = document.getElementById("top-font-btn");
+      if (fontBtn) {
+        fontBtn.addEventListener("click", () => {
+          const cur = window.UserStore?.getFontScale?.() || (document.documentElement.dataset.fontScale === "large" ? "large" : "standard");
+          const next = cur === "large" ? "standard" : "large";
+          syncFontScaleButton(next);
+          if (window.UserStore?.setFontScale) {
+            window.UserStore.setFontScale(next);
+          } else {
+            try { localStorage.setItem("chtidiom_font_scale", next); } catch {}
+          }
+          window.SoundFX?.playTap?.();
+        });
+      }
+
+      if (window.UserStore) {
+        UserStore.subscribe((eventName, snapshot) => {
+          syncFromUserStore();
+          if (
+            typeof window.applyTheme === "function" &&
+            ["init", "theme:updated", "profile:synced", "user:switched"].includes(eventName)
+          ) {
+            window.applyTheme(snapshot?.profile?.theme || UserStore.getTheme(), document);
+          }
+        });
+      }
+
+      const brandBtn = document.getElementById("brand-home-btn");
+      if (brandBtn) {
+        brandBtn.addEventListener("click", () => {
+          closeAvatarPopover();
+          window.location.hash = "home";
+        });
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", syncFromUserStore);
+      } else {
+        syncFromUserStore();
+      }
+    })();
+  </script>
+
+  <!-- SPA 模組化路由器 -->
+  <script type="module" src="./assets/js/router.js?v=20261206c"></script>
+</body>
+</html>

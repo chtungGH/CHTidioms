@@ -1,0 +1,17 @@
+# 本機備份與打樣預覽（不推上正式網站）
+backup-stable-*/
+redesign-preview/
+*.zip
+1129TEST.txt
+chtidiom_pro*.html
+
+# 後台腳本與資料庫規則（僅保留於本機）
+gas/
+firebase.rules.json
+
+# 未使用之實驗樣式
+assets/css/skins.css
+
+# 系統雜檔
+.DS_Store
+Thumbs.db
