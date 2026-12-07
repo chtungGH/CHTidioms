@@ -134,14 +134,16 @@ const ACTIVE_GROUP_KEY = "chtidiom_active_group_id";
 
 export function getSandboxPreviewRole() {
   try {
-    return localStorage.getItem(SANDBOX_ROLE_KEY) === "student" ? "student" : "admin";
+    const v = localStorage.getItem(SANDBOX_ROLE_KEY);
+    if (v === "student" || v === "locked") return v;
+    return "admin";
   } catch {
     return "admin";
   }
 }
 
 export function setSandboxPreviewRole(role = "admin") {
-  const safe = role === "student" ? "student" : "admin";
+  const safe = ["admin", "student", "locked"].includes(role) ? role : "admin";
   try {
     localStorage.setItem(SANDBOX_ROLE_KEY, safe);
   } catch {}
@@ -149,17 +151,17 @@ export function setSandboxPreviewRole(role = "admin") {
 }
 
 /**
- * 評估「共學小組」入口是否顯示，以及帳號是否為資料庫授權的管理者／老師：
- * - 預設為 inactive（一般使用者與試用帳號完全看不到入口）
- * - 僅當 Firebase `licenses/{uid}` 已開通 `groupEnabled: true`（或 `betaGroups: true` / `groupRole: "admin"|"teacher"` / `isGroupAdmin: true`）才顯示
- * - 全站緊急開關 `systemConfig/featureFlags/groupsEnabled === false` 時可一鍵隱藏
- * - 僅本機開發環境（127.0.0.1 / localhost）或網址帶 `?beta=groups` 預設允許預覽測試
+ * 評估「共學小組」入口狀態（未購買者顯示為灰色鎖定狀態吸引升級；已購買者才可啟用）：
+ * - showNavTeaser：是否在導覽列顯示（預設為 true；僅全站緊急止血 `groupsEnabled === false` 時整顆隱藏）
+ * - enabled：是否已啟用可使用（正式環境須於 Firebase `licenses/{uid}` 設 `groupEnabled: true` 或 `groupRole: "admin"|"teacher"`；未開通則呈現「灰色鎖定」不可使用）
+ * - 本機 127.0.0.1 / ?beta=groups 可透過預覽開關自由切換「管理者／已購學生／未購灰顯」三種狀態
  */
 export async function resolveGroupsFeatureEnabled(db = getFirebaseDb()) {
   syncBetaQueryParam();
   const uid = window.UserStore?.getState?.()?.userId || "50TEST";
   const localOptIn = isLocalBetaOptIn();
   const localDev = isLocalDevHost();
+  const previewRole = getSandboxPreviewRole();
 
   let globalFlag = null;
   let userPurchasedGroup = false;
@@ -187,17 +189,25 @@ export async function resolveGroupsFeatureEnabled(db = getFirebaseDb()) {
     } catch {}
   }
 
+  // 全站緊急止血開關：僅當 Firebase 明確設為 false 時，一般用戶整顆隱藏
+  const showNavTeaser = globalFlag !== false || Boolean(isDbGroupAdmin || localDev || localOptIn);
+
   let enabled = false;
   if (globalFlag === false) {
-    // 緊急止血關閉：僅管理者或本機／?beta=groups 預覽可見
-    enabled = Boolean(isDbGroupAdmin || localDev || localOptIn);
+    enabled = Boolean(isDbGroupAdmin || ((localDev || localOptIn) && previewRole !== "locked"));
+  } else if (userPurchasedGroup) {
+    enabled = true;
+  } else if (localDev || localOptIn) {
+    enabled = previewRole !== "locked";
   } else {
-    // 預設 inactive：僅有購買開通（groupEnabled）者、管理者，或本機／?beta=groups 預覽可見
-    enabled = Boolean(userPurchasedGroup || localDev || localOptIn);
+    // 正式站未購買用戶：導覽列看得到但為「灰色鎖定（inactive）」狀態
+    enabled = false;
   }
 
   cachedFeatureFlag = {
+    showNavTeaser,
     enabled,
+    locked: showNavTeaser && !enabled,
     globalFlag,
     userPurchasedGroup,
     isDbGroupAdmin,
@@ -208,13 +218,20 @@ export async function resolveGroupsFeatureEnabled(db = getFirebaseDb()) {
 }
 
 export function getCachedGroupsFeatureState() {
-  return cachedFeatureFlag || {
-    enabled: isLocalDevHost() || isLocalBetaOptIn(),
+  if (cachedFeatureFlag) return cachedFeatureFlag;
+  const localDev = isLocalDevHost();
+  const localOptIn = isLocalBetaOptIn();
+  const previewRole = getSandboxPreviewRole();
+  const enabled = Boolean((localDev || localOptIn) && previewRole !== "locked");
+  return {
+    showNavTeaser: true,
+    enabled,
+    locked: !enabled,
     globalFlag: null,
     userPurchasedGroup: false,
     isDbGroupAdmin: false,
-    localOptIn: isLocalBetaOptIn(),
-    localDev: isLocalDevHost()
+    localOptIn,
+    localDev
   };
 }
 

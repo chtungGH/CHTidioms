@@ -545,7 +545,10 @@ export default {
               }">👑 管理者／老師</button>
               <button type="button" data-sandbox-role="student" class="px-2.5 py-1 rounded-lg border text-[11px] font-black cursor-pointer ${
                 previewRole === "student" ? "bg-indigoInk text-white border-indigoInk" : "bg-white text-indigoInk border-amber-300"
-              }">🎒 一般學生</button>
+              }">🎒 已購學生</button>
+              <button type="button" data-sandbox-role="locked" class="px-2.5 py-1 rounded-lg border text-[11px] font-black cursor-pointer ${
+                previewRole === "locked" ? "bg-stone-600 text-white border-stone-600" : "bg-white text-stone-600 border-stone-300"
+              }">🔒 未購灰顯</button>
               ${activeGroupData && memCount <= 1 ? `
                 <button type="button" id="grp-seed-teammates-btn" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black cursor-pointer">
                   🤖 加入 2 位模擬隊友
@@ -1668,11 +1671,19 @@ export default {
         await refreshGroupList();
       });
       container.querySelectorAll("[data-sandbox-role]").forEach((btn) => {
-        btn.onclick = () => {
+        btn.onclick = async () => {
           const nextRole = btn.getAttribute("data-sandbox-role") || "admin";
           setSandboxPreviewRole(nextRole);
           showPublishQuizForm = false;
-          window.showToast?.(`已切換預覽視角：${nextRole === "student" ? "🎒 一般學生（無建組與發布按鈕）" : "👑 管理者／老師（完整管理權限）"}`, "info");
+          if (typeof window.refreshGroupNavState === "function") {
+            await window.refreshGroupNavState();
+          }
+          if (nextRole === "locked") {
+            window.showToast?.("已切換為「🔒 未購買灰顯狀態」：導覽列共學小組變為灰色鎖定，點擊可看加購介紹！", "info");
+            window.location.hash = "home";
+            return;
+          }
+          window.showToast?.(`已切換預覽視角：${nextRole === "student" ? "🎒 已購學生（無建組與發布按鈕）" : "👑 管理者／老師（完整管理權限）"}`, "info");
           renderPage();
         };
       });
