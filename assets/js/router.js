@@ -5,7 +5,7 @@ import { applyTheme, initThemeObserver } from "./themes.js?v=20261208g";
 import { ensureAccessReady, syncAuthHeaderButton } from "./accessGate.js";
 import { initTopBarMuteButton } from "./soundFX.js";
 import "./learningLog.js";
-import { resolveGroupsFeatureEnabled, getCachedGroupsFeatureState } from "./groupStore.js?v=20261208g2";
+import { resolveGroupsFeatureEnabled, getCachedGroupsFeatureState } from "./groupStore.js?v=20261208g3";
 
 export const MODULES = [
   // 主導覽分頁（桌機頂部 + 手機底部固定）

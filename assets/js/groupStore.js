@@ -129,14 +129,31 @@ export function isLocalBetaOptIn() {
   }
 }
 
+const SANDBOX_ROLE_KEY = "chtidiom_groups_sandbox_role";
+const ACTIVE_GROUP_KEY = "chtidiom_active_group_id";
+
+export function getSandboxPreviewRole() {
+  try {
+    return localStorage.getItem(SANDBOX_ROLE_KEY) === "student" ? "student" : "admin";
+  } catch {
+    return "admin";
+  }
+}
+
+export function setSandboxPreviewRole(role = "admin") {
+  const safe = role === "student" ? "student" : "admin";
+  try {
+    localStorage.setItem(SANDBOX_ROLE_KEY, safe);
+  } catch {}
+  return safe;
+}
+
 /**
- * 評估「共學小組」入口是否顯示：
- * 1) 網址 ?beta=groups 或本機 localhost/127.0.0.1 預設開啟，方便開發與內測
- * 2) Firebase `systemConfig/featureFlags/groupsEnabled`:
- *    - 明確為 true → 全站開啟
- *    - 明確為 false → 緊急止血關閉（僅 beta 白名單帳號或 ?beta=groups 可見）
- *    - 尚未設定 → 正式網域預設關閉（僅白名單或 ?beta=groups 可見）；本機預設開啟
- * 3) 單帳號白名單 `licenses/{uid}/betaGroups === true`
+ * 評估「共學小組」入口是否顯示，以及帳號是否為資料庫授權的管理者／老師：
+ * - 預設為 inactive（一般使用者與試用帳號完全看不到入口）
+ * - 僅當 Firebase `licenses/{uid}` 已開通 `groupEnabled: true`（或 `betaGroups: true` / `groupRole: "admin"|"teacher"` / `isGroupAdmin: true`）才顯示
+ * - 全站緊急開關 `systemConfig/featureFlags/groupsEnabled === false` 時可一鍵隱藏
+ * - 僅本機開發環境（127.0.0.1 / localhost）或網址帶 `?beta=groups` 預設允許預覽測試
  */
 export async function resolveGroupsFeatureEnabled(db = getFirebaseDb()) {
   syncBetaQueryParam();
@@ -145,34 +162,45 @@ export async function resolveGroupsFeatureEnabled(db = getFirebaseDb()) {
   const localDev = isLocalDevHost();
 
   let globalFlag = null;
-  let userBeta = false;
+  let userPurchasedGroup = false;
+  let isDbGroupAdmin = false;
 
   if (db) {
     try {
-      const [gSnap, uSnap] = await Promise.all([
+      const [gSnap, licSnap] = await Promise.all([
         db.ref("systemConfig/featureFlags/groupsEnabled").once("value").catch(() => null),
         uid && uid !== "50TEST" && uid !== "GUEST"
-          ? db.ref(`${DB_PATHS.LICENSES}/${uid}/betaGroups`).once("value").catch(() => null)
+          ? db.ref(`${DB_PATHS.LICENSES}/${uid}`).once("value").catch(() => null)
           : Promise.resolve(null)
       ]);
       if (gSnap && gSnap.exists()) globalFlag = Boolean(gSnap.val());
-      if (uSnap && uSnap.exists()) userBeta = Boolean(uSnap.val());
+      if (licSnap && licSnap.exists()) {
+        const lic = licSnap.val() || {};
+        const role = String(lic.groupRole || "").trim().toLowerCase();
+        isDbGroupAdmin = Boolean(lic.isGroupAdmin === true || role === "admin" || role === "teacher");
+        userPurchasedGroup = Boolean(
+          lic.groupEnabled === true ||
+          lic.betaGroups === true ||
+          isDbGroupAdmin
+        );
+      }
     } catch {}
   }
 
   let enabled = false;
-  if (globalFlag === true) {
-    enabled = true;
-  } else if (globalFlag === false) {
-    enabled = Boolean(userBeta || localOptIn);
+  if (globalFlag === false) {
+    // 緊急止血關閉：僅管理者或本機／?beta=groups 預覽可見
+    enabled = Boolean(isDbGroupAdmin || localDev || localOptIn);
   } else {
-    enabled = Boolean(localDev || userBeta || localOptIn);
+    // 預設 inactive：僅有購買開通（groupEnabled）者、管理者，或本機／?beta=groups 預覽可見
+    enabled = Boolean(userPurchasedGroup || localDev || localOptIn);
   }
 
   cachedFeatureFlag = {
     enabled,
     globalFlag,
-    userBeta,
+    userPurchasedGroup,
+    isDbGroupAdmin,
     localOptIn,
     localDev
   };
@@ -183,10 +211,146 @@ export function getCachedGroupsFeatureState() {
   return cachedFeatureFlag || {
     enabled: isLocalDevHost() || isLocalBetaOptIn(),
     globalFlag: null,
-    userBeta: false,
+    userPurchasedGroup: false,
+    isDbGroupAdmin: false,
     localOptIn: isLocalBetaOptIn(),
     localDev: isLocalDevHost()
   };
+}
+
+/**
+ * 判斷目前使用者是否具備「建立小組／老師管理發布權限」：
+ * - 正式環境嚴格由資料庫 `licenses/{uid}/groupRole`（"admin"|"teacher"）或 `isGroupAdmin: true` 決定
+ * - 本機模擬沙盒模式（方式 B）下可透過角色預覽開關切換「管理者／學生」方便測試
+ */
+export function canUserManageGroups() {
+  const st = getCachedGroupsFeatureState();
+  if (st.isDbGroupAdmin) return true;
+  if (usingLocalSandbox || isLocalDevHost()) {
+    return getSandboxPreviewRole() === "admin";
+  }
+  return false;
+}
+
+export async function getActiveGroupIdForCurrentUser(db = getFirebaseDb()) {
+  const actor = getCurrentActorIdentity();
+  const ids = await loadUserGroupIds(actor.uid, db);
+  if (!ids || ids.length === 0) return "";
+  try {
+    const saved = localStorage.getItem(ACTIVE_GROUP_KEY) || "";
+    if (saved && ids.includes(saved)) return saved;
+  } catch {}
+  return ids[0] || "";
+}
+
+/**
+ * 僅限本機模擬沙盒使用：一鍵加入 2 位模擬隊友（含週月成績、缺卡許願與範例掛單），方便單機測試送加油、排行與換卡
+ */
+export function seedDemoSandboxTeammates(groupId, cardsMeta = {}) {
+  const actor = getCurrentActorIdentity();
+  if (!groupId || !shouldUseSandbox(actor.uid)) return false;
+  const sb = readSandboxRoot();
+  const grp = sb.groups[groupId];
+  if (!grp) return false;
+
+  const now = Date.now();
+  const wkKey = getTaipeiWeekKey(now);
+  const moKey = getTaipeiMonthKey(now);
+  const allCards = Object.values(cardsMeta || {});
+  const rCards = allCards.filter((c) => c.rarity === "R");
+  const nCards = allCards.filter((c) => c.rarity === "N");
+  const pickPool = rCards.length >= 2 ? rCards : (nCards.length >= 2 ? nCards : allCards);
+  const sampleWish1 = pickPool[0]?.id ? [pickPool[0].id] : [];
+  const sampleWish2 = pickPool[1]?.id ? [pickPool[1].id] : [];
+
+  grp.members = grp.members || {};
+  const demoMembers = [
+    {
+      uid: "DEMO_MEI",
+      name: "林小美",
+      avatarUrl: "",
+      role: "member",
+      joinedAt: now - 86400000 * 2,
+      wishlist: sampleWish1
+    },
+    {
+      uid: "DEMO_HUA",
+      name: "陳小華",
+      avatarUrl: "",
+      role: "member",
+      joinedAt: now - 86400000,
+      wishlist: sampleWish2
+    }
+  ];
+
+  demoMembers.forEach((dm) => {
+    if (!grp.members[dm.uid]) {
+      grp.members[dm.uid] = dm;
+    }
+  });
+
+  grp.stats = grp.stats || { weekly: {}, monthly: {} };
+  grp.stats.weekly = grp.stats.weekly || {};
+  grp.stats.monthly = grp.stats.monthly || {};
+  grp.stats.weekly[wkKey] = grp.stats.weekly[wkKey] || { totalCorrect: 0, goalTarget: 200, goalRewardPts: 50, goalClaimed: {}, byMember: {}, wrongCounts: {} };
+  grp.stats.monthly[moKey] = grp.stats.monthly[moKey] || { byMember: {}, wrongCounts: {} };
+
+  const wk = grp.stats.weekly[wkKey];
+  const mo = grp.stats.monthly[moKey];
+  wk.byMember = wk.byMember || {};
+  mo.byMember = mo.byMember || {};
+
+  if (!wk.byMember.DEMO_MEI) {
+    wk.byMember.DEMO_MEI = { answered: 40, correct: 36, points: 110, sessions: 4 };
+    wk.totalCorrect = Number(wk.totalCorrect || 0) + 36;
+  }
+  if (!wk.byMember.DEMO_HUA) {
+    wk.byMember.DEMO_HUA = { answered: 25, correct: 21, points: 70, sessions: 3 };
+    wk.totalCorrect = Number(wk.totalCorrect || 0) + 21;
+  }
+  if (!mo.byMember.DEMO_MEI) mo.byMember.DEMO_MEI = { answered: 90, correct: 81, points: 240, sessions: 9 };
+  if (!mo.byMember.DEMO_HUA) mo.byMember.DEMO_HUA = { answered: 60, correct: 50, points: 165, sessions: 6 };
+
+  // 順便掛 1 筆示範換卡單（不指定同稀有度任一卡），方便體驗卡牌交易中心
+  grp.trades = grp.trades || {};
+  if (Object.keys(grp.trades).length === 0 && pickPool.length >= 1) {
+    const offer = pickPool[0];
+    const tid = generateId("tr");
+    grp.trades[tid] = {
+      id: tid,
+      status: "open",
+      fromUid: "DEMO_MEI",
+      fromName: "林小美",
+      offerCardId: offer.id,
+      offerCardName: offer.name || offer.id,
+      offerRarity: String(offer.rarity || "N").toUpperCase(),
+      offerImageUrl: offer.imageUrl || "",
+      wantCardId: "__ANY_SAME_RARITY__",
+      wantCardName: `任一 ${String(offer.rarity || "N").toUpperCase()} 稀有度卡`,
+      wantRarity: String(offer.rarity || "N").toUpperCase(),
+      wantImageUrl: "",
+      createdAt: now - 120000,
+      toUid: null,
+      toName: null,
+      deliveredCardId: null,
+      deliveredCardName: null,
+      completedAt: null,
+      completedDate: null,
+      settledByFrom: false,
+      settledByTo: false
+    };
+  }
+
+  appendFeedLocal(grp, {
+    type: "member_joined",
+    actorUid: "DEMO_MEI",
+    actorName: "林小美、陳小華",
+    payload: {}
+  });
+
+  writeSandboxRoot(sb);
+  notifySandboxChanged();
+  return true;
 }
 
 // ==================== 本機模擬沙盒降級（當 Firebase 規則尚未部署或試用預覽時） ====================
@@ -378,6 +542,9 @@ export async function createGroup({
   weeklyGoalTarget = 200,
   weeklyGoalRewardPts = 50
 } = {}, db = getFirebaseDb()) {
+  if (!canUserManageGroups()) {
+    throw new Error("建立小組為管理者／老師專屬權限，請向老師取得 6 碼邀請碼加入小組！");
+  }
   const actor = getCurrentActorIdentity();
   const cleanName = String(name || "").trim().slice(0, 24);
   const cleanDesc = String(desc || "").trim().slice(0, 80);
@@ -1145,65 +1312,63 @@ export async function submitGroupQuizResult(groupId, quizId, {
   }
 }
 
-// ==================== 每日同卷挑戰成績寫入 ====================
+// ==================== 每日同卷挑戰成績寫入（不計時、每日嚴格限考 1 次） ====================
 export async function submitDailyChallengeResult(groupId, {
   dateKey = getTaipeiTodayKey(),
   correctCount = 0,
   totalCount = 10,
-  durationSec = 0,
   wrongIds = [],
   earnedPoints = 0
 } = {}, db = getFirebaseDb()) {
   const actor = getCurrentActorIdentity();
-  if (!groupId || totalCount <= 0) return { isFirstOfficial: false };
+  if (!groupId || totalCount <= 0) return { isFirstOfficial: false, alreadyDone: false };
   const now = Date.now();
-  const safeSec = Math.max(1, Math.round(durationSec));
   const payload = {
     uid: actor.uid,
     name: actor.name,
     avatarUrl: actor.avatarUrl,
     correct: correctCount,
     total: totalCount,
-    durationSec: safeSec,
     submittedAt: now
   };
 
   if (shouldUseSandbox(actor.uid) || !db) {
     const sb = readSandboxRoot();
     const grp = sb.groups[groupId];
-    if (!grp) return { isFirstOfficial: false };
+    if (!grp) return { isFirstOfficial: false, alreadyDone: false };
     grp.dailyChallenge = grp.dailyChallenge || {};
     grp.dailyChallenge[dateKey] = grp.dailyChallenge[dateKey] || { results: {} };
     const existed = Boolean(grp.dailyChallenge[dateKey].results[actor.uid]);
-    if (!existed) {
-      grp.dailyChallenge[dateKey].results[actor.uid] = payload;
-      appendFeedLocal(grp, {
-        type: "daily_done",
-        actorUid: actor.uid,
-        actorName: actor.name,
-        payload: { correct: correctCount, total: totalCount, durationSec: safeSec }
-      });
+    if (existed) {
+      return { isFirstOfficial: false, alreadyDone: true };
     }
+    grp.dailyChallenge[dateKey].results[actor.uid] = payload;
+    appendFeedLocal(grp, {
+      type: "daily_done",
+      actorUid: actor.uid,
+      actorName: actor.name,
+      payload: { correct: correctCount, total: totalCount }
+    });
     applyMemberProgressLocal(grp, actor, { correctCount, totalCount, earnedPoints, wrongIds });
     writeSandboxRoot(sb);
     notifySandboxChanged();
-    return { isFirstOfficial: !existed };
+    return { isFirstOfficial: true, alreadyDone: false };
   }
 
   const ref = db.ref(`groups/${groupId}/dailyChallenge/${dateKey}/results/${actor.uid}`);
   const prevSnap = await ref.once("value");
-  const existed = prevSnap.exists();
-  if (!existed) {
-    await ref.set(payload);
-    await pushGroupFeed(groupId, {
-      type: "daily_done",
-      actorUid: actor.uid,
-      actorName: actor.name,
-      payload: { correct: correctCount, total: totalCount, durationSec: safeSec }
-    }, db);
+  if (prevSnap.exists()) {
+    return { isFirstOfficial: false, alreadyDone: true };
   }
+  await ref.set(payload);
+  await pushGroupFeed(groupId, {
+    type: "daily_done",
+    actorUid: actor.uid,
+    actorName: actor.name,
+    payload: { correct: correctCount, total: totalCount }
+  }, db);
   await syncQuizStatsToGroup(groupId, { correctCount, totalCount, earnedPoints, wrongIds }, db);
-  return { isFirstOfficial: !existed };
+  return { isFirstOfficial: true, alreadyDone: false };
 }
 
 // ==================== 統計同步與被動安全 Hook ====================

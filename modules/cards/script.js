@@ -8,6 +8,16 @@ import {
 } from "../../assets/js/firebaseConfig.js";
 import { fetchVersionedData } from "../../assets/js/localCache.js";
 import { getHeroBannerUrl } from "../../assets/js/themes.js?v=20261208g";
+import {
+  getCachedGroupsFeatureState,
+  getActiveGroupIdForCurrentUser,
+  loadGroupSnapshot,
+  updateMemberWishlist
+} from "../../assets/js/groupStore.js?v=20261208g3";
+import {
+  ANY_SAME_RARITY_ID,
+  createTradeOffer
+} from "../../assets/js/groupTrade.js?v=20261208g3";
 
 const CARD_IMAGE_CACHE_NAME = "chtidiom-owned-card-images-v1";
 const resolvedBlobMap = new Map();
@@ -89,6 +99,142 @@ export default {
     let cardsMeta = {};
     let cardPacks = [];
     let activePackCategory = "";
+    let groupEnabledForCards = false;
+    let activeGroupIdForCards = "";
+    let myGroupWishlist = [];
+
+    const syncGroupContextForCards = async () => {
+      try {
+        groupEnabledForCards = Boolean(getCachedGroupsFeatureState().enabled);
+        if (!groupEnabledForCards) {
+          activeGroupIdForCards = "";
+          myGroupWishlist = [];
+          return;
+        }
+        activeGroupIdForCards = await getActiveGroupIdForCurrentUser(db);
+        if (!activeGroupIdForCards) {
+          myGroupWishlist = [];
+          return;
+        }
+        const grp = await loadGroupSnapshot(activeGroupIdForCards, db);
+        const uid = String(store?.getState?.()?.userId || "50TEST").trim().toUpperCase();
+        const wl = grp?.members?.[uid]?.wishlist;
+        myGroupWishlist = Array.isArray(wl) ? [...wl] : [];
+      } catch {
+        activeGroupIdForCards = "";
+        myGroupWishlist = [];
+      }
+    };
+
+    const openQuickTradeModal = (offerCard) => {
+      if (!offerCard) return;
+      if (!activeGroupIdForCards) {
+        window.showToast?.("請先前往「共學小組」加入小組，就能把重複卡上架到交易中心喔！", "info");
+        return;
+      }
+      const userCards = store?.getState?.()?.profile?.cards || {};
+      const cnt = Number(userCards[offerCard.id] || 0);
+      if (cnt < 2) {
+        window.showToast?.(`「${offerCard.name}」目前只有 ${cnt} 張，至少須持有 2 張以上才能上架交換！`, "warn");
+        return;
+      }
+
+      document.getElementById("cht-card-trade-modal")?.remove();
+      const rar = String(offerCard.rarity || "N").toUpperCase();
+      const sameRarity = Object.values(cardsMeta)
+        .filter((c) => String(c.rarity || "N").toUpperCase() === rar && c.id !== offerCard.id)
+        .sort((a, b) => Number(userCards[a.id] || 0) - Number(userCards[b.id] || 0));
+
+      const modal = document.createElement("div");
+      modal.id = "cht-card-trade-modal";
+      modal.className = "fixed inset-0 z-[130] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in";
+      modal.innerHTML = `
+        <div class="w-full max-w-md bg-[#FFFDF9] rounded-3xl border-2 border-amber-300 shadow-2xl p-6 space-y-4">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="px-2 py-0.5 rounded-md text-[11px] font-black ${rarityStyle(rar).badge}">${escapeHtml(rar)} 稀有度交換</span>
+              <h3 class="font-serif font-black text-lg text-indigoInk mt-1">上架到小組卡牌交易中心</h3>
+            </div>
+            <button type="button" id="qtr-close" class="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-mutedText flex items-center justify-center cursor-pointer">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+
+          <div class="rounded-2xl bg-[#FAF6EE] border border-[#E5D9C4] p-3.5 text-xs space-y-1">
+            <div class="text-mutedText font-bold">我提供 1 張多餘卡（將為你保留至少 1 張在圖鑑）：</div>
+            <div class="font-serif font-black text-base text-indigoInk">${escapeHtml(offerCard.name)} <span class="text-xs font-bold text-mutedText">（目前持有 ×${cnt}）</span></div>
+          </div>
+
+          <label class="block text-xs font-black text-indigoInk space-y-1.5">
+            <span>想換取哪一張同稀有度（${escapeHtml(rar)}）卡牌？</span>
+            <select id="qtr-want-sel" class="w-full px-3 py-2.5 rounded-xl border border-stone-300 text-xs sm:text-sm font-bold bg-white">
+              <option value="${ANY_SAME_RARITY_ID}">✨ 任一 ${escapeHtml(rar)} 稀有度卡（不指定，最快成交！）</option>
+              ${sameRarity.map((c) => {
+                const own = Number(userCards[c.id] || 0);
+                return `<option value="${escapeHtml(c.id)}">[${escapeHtml(rar)}] ${escapeHtml(c.name)}${own === 0 ? "（我缺這張!）" : `（已有×${own}）`}</option>`;
+              }).join("")}
+            </select>
+          </label>
+
+          <div class="flex items-center justify-end gap-2 pt-2">
+            <button type="button" id="qtr-cancel" class="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-indigoInk text-xs font-black cursor-pointer">取消</button>
+            <button type="button" id="qtr-submit" class="px-5 py-2 rounded-xl bg-cinnabar hover:bg-cinnabarHover text-white text-xs sm:text-sm font-black btn-storybook cursor-pointer">
+              🤝 確認上架交換
+            </button>
+          </div>
+        </div>
+      `;
+
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) modal.remove();
+      });
+      modal.querySelector("#qtr-close").onclick = () => modal.remove();
+      modal.querySelector("#qtr-cancel").onclick = () => modal.remove();
+      modal.querySelector("#qtr-submit").onclick = async () => {
+        const wantId = modal.querySelector("#qtr-want-sel")?.value || ANY_SAME_RARITY_ID;
+        try {
+          await createTradeOffer(activeGroupIdForCards, {
+            offerCard,
+            wantCard: wantId === ANY_SAME_RARITY_ID ? null : cardsMeta[wantId]
+          }, db);
+          modal.remove();
+          window.SoundFX?.playCorrect?.();
+          window.showToast?.(`🤝 已將「${offerCard.name}」上架至小組卡牌交易中心！`, "success");
+          await renderCardCatalog();
+        } catch (err) {
+          window.showToast?.(err?.message || "上架交換失敗", "warn");
+        }
+      };
+
+      document.body.appendChild(modal);
+    };
+
+    const toggleCardWishlist = async (card) => {
+      if (!card) return;
+      if (!activeGroupIdForCards) {
+        window.showToast?.("請先前往「共學小組」加入小組，就能把缺卡加入全組許願池喔！", "info");
+        return;
+      }
+      const already = myGroupWishlist.includes(card.id);
+      if (!already && myGroupWishlist.length >= 3) {
+        window.showToast?.("許願池最多可許願 3 張缺卡，請先取消其中 1 張再許願喔！", "warn");
+        return;
+      }
+      const next = already
+        ? myGroupWishlist.filter((id) => id !== card.id)
+        : [...myGroupWishlist, card.id];
+      try {
+        myGroupWishlist = await updateMemberWishlist(activeGroupIdForCards, next, db);
+        window.SoundFX?.playTap?.();
+        window.showToast?.(
+          already ? `已從小組許願池移除「${card.name}」` : `🌟 已將「${card.name}」加入小組缺卡許願池（${myGroupWishlist.length}/3）！`,
+          already ? "info" : "success"
+        );
+        await renderCardCatalog();
+      } catch (err) {
+        window.showToast?.(err?.message || "更新許願池失敗", "warn");
+      }
+    };
 
     container.innerHTML = `
       <div class="space-y-6 animate-fade-in">
@@ -439,6 +585,7 @@ export default {
     };
 
     const renderCardCatalog = async () => {
+      await syncGroupContextForCards();
       renderPacksBar();
       const userCards = store?.getState?.()?.profile?.cards || {};
       const allCards = Object.values(cardsMeta);
@@ -463,20 +610,32 @@ export default {
 
         if (!owned) {
           const pack = getPackForCategory(c.category);
+          const isWished = myGroupWishlist.includes(c.id);
           return `
-            <div class="aspect-[2/3] rounded-2xl p-3 bg-gradient-to-b from-paperDark to-stone-200/80 border-2 border-dashed border-stone-300 flex flex-col items-center justify-between text-center relative overflow-hidden">
-              <div class="w-full flex items-center justify-between">
-                <span class="px-2 py-0.5 rounded-md text-[10px] font-black ${st.badge}">${escapeHtml(c.rarity)}</span>
-                <span class="text-[10px] font-bold text-stone-400">${escapeHtml(c.category)}</span>
-              </div>
-              <div class="my-auto flex flex-col items-center">
-                <div class="w-12 h-12 rounded-full bg-white/80 border border-stone-300 flex items-center justify-center text-stone-400 text-lg mb-2 shadow-inner">
-                  <i class="fa-solid fa-lock"></i>
+            <div class="flex flex-col gap-1.5">
+              <div class="aspect-[2/3] rounded-2xl p-3 bg-gradient-to-b from-paperDark to-stone-200/80 border-2 border-dashed ${isWished ? "border-amber-400 ring-2 ring-amber-200/80" : "border-stone-300"} flex flex-col items-center justify-between text-center relative overflow-hidden">
+                <div class="w-full flex items-center justify-between">
+                  <span class="px-2 py-0.5 rounded-md text-[10px] font-black ${st.badge}">${escapeHtml(c.rarity)}</span>
+                  <span class="text-[10px] font-bold text-stone-400">${escapeHtml(c.category)}</span>
                 </div>
-                <div class="text-xs font-black text-stone-500">${escapeHtml(c.name)}</div>
-                <div class="text-[10px] text-stone-400 mt-0.5">${pack.cost} 點卡包限定</div>
+                <div class="my-auto flex flex-col items-center">
+                  <div class="w-12 h-12 rounded-full bg-white/80 border border-stone-300 flex items-center justify-center text-stone-400 text-lg mb-2 shadow-inner">
+                    <i class="fa-solid ${isWished ? "fa-star text-amber-500" : "fa-lock"}"></i>
+                  </div>
+                  <div class="text-xs font-black text-stone-500">${escapeHtml(c.name)}</div>
+                  <div class="text-[10px] text-stone-400 mt-0.5">${pack.cost} 點卡包限定</div>
+                </div>
+                <div class="text-[10px] font-mono text-stone-400">#${escapeHtml(c.id)}</div>
               </div>
-              <div class="text-[10px] font-mono text-stone-400">#${escapeHtml(c.id)}</div>
+              ${groupEnabledForCards ? `
+                <button type="button" data-card-wish="${escapeHtml(c.id)}" class="w-full py-1.5 px-2 rounded-xl border text-[11px] font-black cursor-pointer transition ${
+                  isWished
+                    ? "bg-amber-100 hover:bg-amber-200 border-amber-400 text-amber-950"
+                    : "bg-white hover:bg-amber-50 border-stone-300 text-indigoInk"
+                }">
+                  ${isWished ? "⭐ 已許願（點擊取消）" : "🌟 許願這張卡"}
+                </button>
+              ` : ""}
             </div>
           `;
         }
@@ -498,11 +657,20 @@ export default {
                 <div class="font-serif font-black text-sm sm:text-base truncate">${escapeHtml(c.name)}</div>
               </div>
             </button>
-            ${count >= 2 ? `
+            ${count >= 2 ? (groupEnabledForCards ? `
+              <div class="grid grid-cols-2 gap-1">
+                <button type="button" data-card-recycle="${escapeHtml(c.id)}" class="py-1.5 px-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 text-[11px] font-black cursor-pointer transition">
+                  ♻️ 賣出 +${refundPts}
+                </button>
+                <button type="button" data-card-trade="${escapeHtml(c.id)}" class="py-1.5 px-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 text-[11px] font-black cursor-pointer transition">
+                  🤝 交換
+                </button>
+              </div>
+            ` : `
               <button type="button" data-card-recycle="${escapeHtml(c.id)}" class="w-full py-1.5 px-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 text-[11px] font-black cursor-pointer transition">
-                ♻️ 回收 1 張 (+${refundPts}點)
+                ♻️ 賣出 1 張 (+${refundPts}點)
               </button>
-            ` : ""}
+            `) : ""}
           </div>
         `;
       }).join("");
@@ -522,6 +690,20 @@ export default {
         btn.onclick = () => {
           const cid = btn.getAttribute("data-card-recycle");
           recycleDuplicateCard(cid);
+        };
+      });
+
+      grid.querySelectorAll("[data-card-trade]").forEach((btn) => {
+        btn.onclick = () => {
+          const cid = btn.getAttribute("data-card-trade");
+          openQuickTradeModal(cardsMeta[cid]);
+        };
+      });
+
+      grid.querySelectorAll("[data-card-wish]").forEach((btn) => {
+        btn.onclick = () => {
+          const cid = btn.getAttribute("data-card-wish");
+          toggleCardWishlist(cardsMeta[cid]);
         };
       });
     };
@@ -610,5 +792,6 @@ export default {
 
   destroy: function () {
     document.getElementById("gept-card-lightbox")?.remove();
+    document.getElementById("cht-card-trade-modal")?.remove();
   }
 };

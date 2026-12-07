@@ -32,6 +32,10 @@ import {
   isUsingLocalSandbox,
   getSandboxNoticeReason,
   setLocalSandboxMode,
+  getSandboxPreviewRole,
+  setSandboxPreviewRole,
+  canUserManageGroups,
+  seedDemoSandboxTeammates,
   loadUserGroupIds,
   loadGroupSnapshot,
   subscribeGroup,
@@ -53,7 +57,7 @@ import {
   submitDailyChallengeResult,
   syncQuizStatsToGroup,
   updateMemberWishlist
-} from "../../assets/js/groupStore.js?v=20261208g2";
+} from "../../assets/js/groupStore.js?v=20261208g3";
 import {
   MAX_DAILY_TRADES,
   ANY_SAME_RARITY_ID,
@@ -63,8 +67,8 @@ import {
   cancelTradeOffer,
   acceptTradeOffer,
   settleMyCompletedTrades
-} from "../../assets/js/groupTrade.js?v=20261208g";
-import { exportGroupCsv, printGroupReportA4 } from "../../assets/js/groupReport.js?v=20261208g";
+} from "../../assets/js/groupTrade.js?v=20261208g3";
+import { exportGroupCsv, printGroupReportA4 } from "../../assets/js/groupReport.js?v=20261208g3";
 
 const DEFAULT_AVATAR = "./assets/img/storybook/mascot-avatar.jpg";
 const ACTIVE_GROUP_STORAGE_KEY = "chtidiom_active_group_id";
@@ -123,7 +127,7 @@ function renderFeedDescription(ev) {
     case "quiz_done":
       return `🏆 ${name} 完成小組試題庫「<strong>${escapeHtml(p.title || "")}</strong>」，獲得 <strong class="text-cinnabar">${Number(p.score || 0)} 分</strong>！`;
     case "daily_done":
-      return `⚡ ${name} 完成今日全組同卷挑戰：答對 <strong>${Number(p.correct || 0)}/${Number(p.total || 10)}</strong> 題（${Number(p.durationSec || 0)} 秒）！`;
+      return `⚡ ${name} 完成今日全組同卷挑戰：答對 <strong>${Number(p.correct || 0)}/${Number(p.total || 10)}</strong> 題！`;
     case "trade_done":
       return `🤝 ${name} 與 <strong>${escapeHtml(p.partnerName || "隊友")}</strong> 完成卡牌交換（${escapeHtml(p.deliveredCardName || "")} ⇄ ${escapeHtml(p.offerCardName || "")}）！`;
     case "peer_cheer":
@@ -171,7 +175,12 @@ export default {
 
     const getUid = () => String(store?.getState?.()?.userId || "50TEST").trim().toUpperCase();
     const getProfile = () => store?.getState?.()?.profile || {};
-    const isLeader = () => Boolean(activeGroupData && activeGroupData.meta?.leaderUid === getUid());
+    const canCreateOrManage = () => Boolean(canUserManageGroups());
+    const isLeader = () => Boolean(
+      canCreateOrManage() &&
+      activeGroupData &&
+      (activeGroupData.meta?.leaderUid === getUid() || isUsingLocalSandbox())
+    );
 
     const clearGroupSubscription = () => {
       if (typeof this._unsubGroup === "function") {
@@ -352,12 +361,14 @@ export default {
         summary: null
       };
 
-      this._quizTimer = setInterval(() => {
-        if (!activeSession || activeSession.finished) return;
-        activeSession.elapsedSec = Math.max(1, Math.floor((Date.now() - activeSession.startedAt) / 1000));
-        const el = container.querySelector("#grp-quiz-timer");
-        if (el) el.textContent = `${activeSession.elapsedSec} 秒`;
-      }, 1000);
+      if (kind !== "daily") {
+        this._quizTimer = setInterval(() => {
+          if (!activeSession || activeSession.finished) return;
+          activeSession.elapsedSec = Math.max(1, Math.floor((Date.now() - activeSession.startedAt) / 1000));
+          const el = container.querySelector("#grp-quiz-timer");
+          if (el) el.textContent = `${activeSession.elapsedSec} 秒`;
+        }, 1000);
+      }
 
       renderPage();
       container.querySelector("#grp-quiz-stage")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -393,7 +404,6 @@ export default {
             dateKey: activeSession.dateKey,
             correctCount,
             totalCount,
-            durationSec,
             wrongIds,
             earnedPoints: grantedPoints
           }, db);
@@ -489,7 +499,7 @@ export default {
               }).join("") : ""}
               ${myGroupIds.length < 3 ? `
                 <button type="button" id="grp-toggle-join-create" class="px-3 py-1.5 rounded-xl text-xs font-black bg-cinnabar hover:bg-cinnabarHover text-white shadow-sm btn-storybook cursor-pointer">
-                  <i class="fa-solid fa-plus mr-1"></i>${myGroupIds.length > 0 ? "加入／新建小組" : "建立或加入小組"}
+                  <i class="fa-solid fa-plus mr-1"></i>${canCreateOrManage() ? (myGroupIds.length > 0 ? "加入／新建小組" : "建立或加入小組") : "輸入邀請碼加入小組"}
                 </button>
               ` : ""}
             </div>
@@ -523,18 +533,36 @@ export default {
         `);
       } else if (isUsingLocalSandbox()) {
         const reason = getSandboxNoticeReason() || "目前為單機模擬體驗模式（資料暫存於本機瀏覽器，不影響正式雲端資料）。";
+        const previewRole = getSandboxPreviewRole();
+        const memCount = Object.keys(activeGroupData?.members || {}).length;
         banners.push(`
-          <div class="rounded-2xl border border-amber-300 bg-amber-50/90 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-amber-950">
+          <div class="rounded-2xl border border-amber-300 bg-amber-50/90 px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 text-xs font-bold text-amber-950">
             <span><i class="fa-solid fa-flask text-amber-700 mr-1.5"></i>${escapeHtml(reason)}</span>
-            ${!isTrialMode() ? `<button type="button" id="grp-retry-cloud-btn" class="px-3 py-1 rounded-lg bg-white border border-amber-400 hover:bg-amber-100 font-black cursor-pointer">重試連線雲端</button>` : ""}
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[11px] font-black text-amber-900">預覽身分：</span>
+              <button type="button" data-sandbox-role="admin" class="px-2.5 py-1 rounded-lg border text-[11px] font-black cursor-pointer ${
+                previewRole === "admin" ? "bg-indigoInk text-white border-indigoInk" : "bg-white text-indigoInk border-amber-300"
+              }">👑 管理者／老師</button>
+              <button type="button" data-sandbox-role="student" class="px-2.5 py-1 rounded-lg border text-[11px] font-black cursor-pointer ${
+                previewRole === "student" ? "bg-indigoInk text-white border-indigoInk" : "bg-white text-indigoInk border-amber-300"
+              }">🎒 一般學生</button>
+              ${activeGroupData && memCount <= 1 ? `
+                <button type="button" id="grp-seed-teammates-btn" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black cursor-pointer">
+                  🤖 加入 2 位模擬隊友
+                </button>
+              ` : ""}
+              ${!isTrialMode() ? `<button type="button" id="grp-retry-cloud-btn" class="px-2.5 py-1 rounded-lg bg-white border border-amber-400 hover:bg-amber-100 text-[11px] font-black cursor-pointer">重試連線雲端</button>` : ""}
+            </div>
           </div>
         `);
       }
       return banners.join("");
     };
 
-    const renderJoinCreatePanel = () => `
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-5 animate-fade-in">
+    const renderJoinCreatePanel = () => {
+      const allowCreate = canCreateOrManage();
+      return `
+      <div class="grid grid-cols-1 ${allowCreate ? "md:grid-cols-2" : "max-w-xl mx-auto"} gap-5 animate-fade-in">
         <!-- 加入小組 -->
         <div class="academy-card p-6 space-y-4">
           <div class="flex items-center gap-2.5">
@@ -543,25 +571,27 @@ export default {
             </span>
             <div>
               <h2 class="font-serif font-black text-lg text-indigoInk">輸入邀請碼加入小組</h2>
-              <p class="text-xs text-mutedText">向老師或同學取得 6 碼邀請碼即可立刻加入</p>
+              <p class="text-xs text-mutedText">向老師或管理者取得 6 碼邀請碼即可立刻加入共學</p>
             </div>
           </div>
           <div class="flex gap-2">
-            <input id="grp-join-code-input" type="text" maxlength="8" placeholder="例如：WK8492" class="flex-1 px-3.5 py-2.5 rounded-xl border-2 border-stone-200 focus:border-indigoInk outline-none font-mono font-black text-base uppercase tracking-widest bg-white" />
+            <input id="grp-join-code-input" type="text" maxlength="8" placeholder="請輸入老師提供的 6 碼邀請碼" class="flex-1 px-3.5 py-2.5 rounded-xl border-2 border-stone-200 focus:border-indigoInk outline-none font-mono font-black text-base uppercase tracking-widest bg-white" />
             <button type="button" id="grp-join-submit-btn" class="px-5 py-2.5 rounded-xl bg-jade hover:opacity-95 text-white text-sm font-black btn-storybook cursor-pointer shrink-0">
               加入小組
             </button>
           </div>
+          ${!allowCreate ? `<p class="text-[11px] text-mutedText font-bold">※ 建立小組由老師／管理者統一從後台管理，學生僅須輸入邀請碼加入即可。</p>` : ""}
         </div>
 
-        <!-- 建立小組 -->
+        ${allowCreate ? `
+        <!-- 建立小組（僅資料庫授權之管理者／老師可見） -->
         <div class="academy-card p-6 space-y-4">
           <div class="flex items-center gap-2.5">
             <span class="w-10 h-10 rounded-xl bg-rose-100 text-cinnabar flex items-center justify-center text-lg">
               <i class="fa-solid fa-flag"></i>
             </span>
             <div>
-              <h2 class="font-serif font-black text-lg text-indigoInk">建立新的共學小組</h2>
+              <h2 class="font-serif font-black text-lg text-indigoInk">建立新的共學小組（管理者限定）</h2>
               <p class="text-xs text-mutedText">建立者自動成為老師／組長，可發布小組題庫與匯出成果</p>
             </div>
           </div>
@@ -583,8 +613,10 @@ export default {
             </button>
           </div>
         </div>
+        ` : ""}
       </div>
-    `;
+      `;
+    };
 
     // ---------- 內建挑戰測驗器畫面 ----------
     const renderActiveQuizStage = () => {
@@ -605,7 +637,7 @@ export default {
               </p>
             </div>
 
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+            <div class="grid grid-cols-1 ${activeSession.kind === "daily" ? "sm:grid-cols-3" : "sm:grid-cols-4"} gap-3 text-center">
               <div class="rounded-2xl bg-[#FAF6EE] border border-[#E5D9C4] p-3.5">
                 <div class="text-xs font-bold text-mutedText">答對題數</div>
                 <div class="text-2xl font-black text-indigoInk mt-1">${s.correctCount} / ${s.totalCount}</div>
@@ -614,10 +646,12 @@ export default {
                 <div class="text-xs font-bold text-mutedText">本次分數</div>
                 <div class="text-2xl font-black text-cinnabar mt-1">${s.score} 分</div>
               </div>
-              <div class="rounded-2xl bg-[#FAF6EE] border border-[#E5D9C4] p-3.5">
-                <div class="text-xs font-bold text-mutedText">作答時間</div>
-                <div class="text-2xl font-black text-indigoInk mt-1">${s.durationSec} 秒</div>
-              </div>
+              ${activeSession.kind !== "daily" ? `
+                <div class="rounded-2xl bg-[#FAF6EE] border border-[#E5D9C4] p-3.5">
+                  <div class="text-xs font-bold text-mutedText">作答時間</div>
+                  <div class="text-2xl font-black text-indigoInk mt-1">${s.durationSec} 秒</div>
+                </div>
+              ` : ""}
               <div class="rounded-2xl bg-[#FAF6EE] border border-[#E5D9C4] p-3.5">
                 <div class="text-xs font-bold text-mutedText">獲得點數</div>
                 <div class="text-2xl font-black text-jade mt-1">+${s.grantedPoints} 點</div>
@@ -648,7 +682,7 @@ export default {
             </div>
             <div class="flex items-center gap-3 text-xs font-black">
               <span class="text-indigoInk">第 ${activeSession.currentIndex + 1} / ${activeSession.questions.length} 題</span>
-              <span class="px-2.5 py-1 rounded-full bg-stone-100 text-mutedText"><i class="fa-regular fa-clock mr-1"></i><span id="grp-quiz-timer">${activeSession.elapsedSec} 秒</span></span>
+              ${activeSession.kind !== "daily" ? `<span class="px-2.5 py-1 rounded-full bg-stone-100 text-mutedText"><i class="fa-regular fa-clock mr-1"></i><span id="grp-quiz-timer">${activeSession.elapsedSec} 秒</span></span>` : `<span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">不計時・每日限一次</span>`}
               <button type="button" id="grp-quiz-abort-btn" class="text-mutedText hover:text-cinnabar cursor-pointer">離開</button>
             </div>
           </div>
@@ -1031,14 +1065,14 @@ export default {
 
                     <div class="flex items-center gap-2 shrink-0">
                       ${!isMe ? `
-                        <button type="button" data-open-cheer="${escapeHtml(m.uid)}" data-cheer-name="${escapeHtml(m.name || m.uid)}" ${alreadySent || sentCount >= 3 ? "disabled" : ""} class="px-3 py-1.5 rounded-xl text-xs font-black border transition cursor-pointer ${
+                        <button type="button" data-open-cheer="${escapeHtml(m.uid)}" data-cheer-name="${escapeHtml(m.name || m.uid)}" ${alreadySent || sentCount >= 3 ? "disabled" : ""} class="px-3.5 py-1.5 rounded-xl text-xs font-black border transition cursor-pointer ${
                           alreadySent
                             ? "bg-stone-100 text-stone-400 border-stone-200 cursor-not-allowed"
                             : sentCount >= 3
                               ? "bg-stone-100 text-stone-400 border-stone-200 cursor-not-allowed"
-                              : "bg-white hover:bg-amber-100 border-amber-400 text-amber-950"
+                              : "bg-amber-100 hover:bg-amber-200 border-amber-400 text-amber-950 shadow-sm"
                         }">
-                          ${alreadySent ? "✅ 已加油" : "📣 送加油"}
+                          ${alreadySent ? "✅ 今日已加油" : "📣 送加油 (+2/+3點)"}
                         </button>
                       ` : ""}
                       ${isLeader() && !isMe ? `
@@ -1051,6 +1085,17 @@ export default {
                 `;
               }).join("")}
             </div>
+
+            ${rows.length <= 1 ? `
+              <div class="rounded-2xl border border-dashed border-amber-300 bg-amber-50/60 p-4 flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-amber-950">
+                <span>💡 目前小組只有你 1 位成員（不能送加油給自己）；有其他隊友加入後，每位隊友右側都會出現「<strong>📣 送加油 (+2/+3點)</strong>」按鈕！</span>
+                ${isUsingLocalSandbox() ? `
+                  <button type="button" id="grp-seed-teammates-rank-btn" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer shrink-0">
+                    🤖 加入 2 位模擬隊友測試送加油
+                  </button>
+                ` : ""}
+              </div>
+            ` : ""}
           </div>
         </div>
       `;
@@ -1061,7 +1106,7 @@ export default {
       const uid = getUid();
       const today = getTaipeiTodayKey();
       const dailyResults = Object.values(activeGroupData.dailyChallenge?.[today]?.results || {})
-        .sort((a, b) => (Number(b.correct || 0) - Number(a.correct || 0)) || (Number(a.durationSec || 999) - Number(b.durationSec || 999)));
+        .sort((a, b) => (Number(b.correct || 0) - Number(a.correct || 0)) || (Number(a.submittedAt || 0) - Number(b.submittedAt || 0)));
       const myDaily = activeGroupData.dailyChallenge?.[today]?.results?.[uid];
       const members = activeGroupData.members || {};
       const memberCount = Object.keys(members).length;
@@ -1071,21 +1116,25 @@ export default {
 
       return `
         <div class="space-y-5">
-          <!-- 上半：每日同卷挑戰 -->
+          <!-- 上半：每日同卷挑戰（不計時、每日嚴格限考 1 次） -->
           <div class="academy-card p-5 sm:p-6 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div class="flex items-center gap-2">
-                  <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-950 text-xs font-black">每天自動出題</span>
+                  <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-950 text-xs font-black">不計時・每日限考一次</span>
                   <span class="text-xs font-mono font-bold text-mutedText">${escapeHtml(today)}</span>
                 </div>
                 <h2 class="font-serif font-black text-lg sm:text-xl text-indigoInk mt-1">
                   ⚡ 今日全組每日同卷挑戰（10 題）
                 </h2>
-                <p class="text-xs text-mutedText mt-0.5">今天全組抽到一模一樣的 10 則成語，依答對題數與秒數即時排領獎台！</p>
+                <p class="text-xs text-mutedText mt-0.5">今天全組抽到一模一樣的 10 則成語，靜心作答不計時，每人每日僅限挑戰一次！</p>
               </div>
-              <button type="button" id="grp-start-daily-btn" class="px-5 py-2.5 rounded-xl bg-cinnabar hover:bg-cinnabarHover text-white text-sm font-black btn-storybook cursor-pointer shrink-0">
-                <i class="fa-solid fa-bolt mr-1"></i>${myDaily ? "再次練習（保留正式成績）" : "開始今日同卷"}
+              <button type="button" id="grp-start-daily-btn" ${myDaily ? "disabled" : ""} class="px-5 py-2.5 rounded-xl text-sm font-black shrink-0 ${
+                myDaily
+                  ? "bg-stone-200 text-stone-500 cursor-not-allowed"
+                  : "bg-cinnabar hover:bg-cinnabarHover text-white btn-storybook cursor-pointer"
+              }">
+                ${myDaily ? `✅ 今日已完成（${myDaily.correct}/${myDaily.total} 題）` : `<i class="fa-solid fa-bolt mr-1"></i>開始今日同卷`}
               </button>
             </div>
 
@@ -1105,7 +1154,7 @@ export default {
                         <span class="font-black text-sm">${medal}</span>
                         <strong class="text-xs sm:text-sm font-black text-indigoInk truncate">${escapeHtml(r.name || r.uid)}</strong>
                       </div>
-                      <span class="text-xs font-black text-cinnabar shrink-0">${r.correct}/${r.total} 題・${r.durationSec}秒</span>
+                      <span class="text-xs font-black text-cinnabar shrink-0">答對 ${r.correct}/${r.total} 題</span>
                     </div>
                   `;
                 }).join("")}
@@ -1356,9 +1405,14 @@ export default {
                 僅允許使用「<strong>持有 ≥ 2 張</strong>」的多餘卡進行同稀有度交換，永遠為你保留最後 1 張圖鑑！
               </p>
             </div>
-            <span class="px-3 py-1.5 rounded-full bg-amber-100 text-amber-950 text-xs font-black">
-              今日已交換：${todayUsed} / ${MAX_DAILY_TRADES} 筆
-            </span>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-3 py-1.5 rounded-full bg-amber-100 text-amber-950 text-xs font-black">
+                今日已交換：${todayUsed} / ${MAX_DAILY_TRADES} 筆
+              </span>
+              <button type="button" id="grp-goto-cards-btn" class="px-3 py-1.5 rounded-xl bg-white hover:bg-amber-50 border border-stone-300 text-indigoInk text-xs font-black cursor-pointer">
+                🃏 去卡牌圖鑑直接「賣出／交換／許願」→
+              </button>
+            </div>
           </div>
 
           <!-- 上架換卡表單 -->
@@ -1613,6 +1667,27 @@ export default {
         setLocalSandboxMode(false, "");
         await refreshGroupList();
       });
+      container.querySelectorAll("[data-sandbox-role]").forEach((btn) => {
+        btn.onclick = () => {
+          const nextRole = btn.getAttribute("data-sandbox-role") || "admin";
+          setSandboxPreviewRole(nextRole);
+          showPublishQuizForm = false;
+          window.showToast?.(`已切換預覽視角：${nextRole === "student" ? "🎒 一般學生（無建組與發布按鈕）" : "👑 管理者／老師（完整管理權限）"}`, "info");
+          renderPage();
+        };
+      });
+      const triggerSeedTeammates = () => {
+        if (!activeGroupId) return;
+        const ok = seedDemoSandboxTeammates(activeGroupId, cardsMeta);
+        if (ok) {
+          window.showToast?.("🤖 已加入 2 位模擬隊友（林小美、陳小華）與示範掛單，現在可以試玩排行榜、送加油與換卡囉！", "success");
+        }
+      };
+      container.querySelector("#grp-seed-teammates-btn")?.addEventListener("click", triggerSeedTeammates);
+      container.querySelector("#grp-seed-teammates-rank-btn")?.addEventListener("click", triggerSeedTeammates);
+      container.querySelector("#grp-goto-cards-btn")?.addEventListener("click", () => {
+        window.location.hash = "cards";
+      });
 
       // 複製邀請碼
       container.querySelector("#grp-copy-invite-top")?.addEventListener("click", async () => {
@@ -1839,9 +1914,14 @@ export default {
         };
       });
 
-      // 每日同卷與小組試題庫
+      // 每日同卷與小組試題庫（不計時、每日嚴格限考 1 次）
       container.querySelector("#grp-start-daily-btn")?.addEventListener("click", async () => {
         const today = getTaipeiTodayKey();
+        const alreadyDone = Boolean(activeGroupData?.dailyChallenge?.[today]?.results?.[getUid()]);
+        if (alreadyDone) {
+          window.showToast?.("今天的每日同卷挑戰你已經完成囉！每人每日限考一次，明天再來衝榜！", "info");
+          return;
+        }
         const picked = pickDailyChallengeIdioms(fullBank, activeGroupId, today, 10);
         await startGroupQuizSession({
           kind: "daily",
