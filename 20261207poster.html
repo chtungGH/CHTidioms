@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>學成語的 7 大崩潰日常，您跟孩子中了幾個？｜成語文豪書院海報</title>
+  <style>
+    :root {
+      --bg-canvas: #f4efe6;
+      --poster-bg: #fffdf9;
+      --navy: #1c3557;
+      --navy-light: #2d5080;
+      --red-accent: #c8523b;
+      --green-sol: #1e5e44;
+      --green-soft: #eaf6f0;
+      --os-bg: #f1f3f6;
+      --line-green: #06c755;
+      --ink: #222629;
+      --border: #e5dec9;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      background-color: var(--bg-canvas);
+      color: var(--ink);
+      padding: 24px 12px;
+      line-height: 1.55;
+    }
+
+    /* 海報主畫布（固定 800px 寬度，適合長圖截圖與手機閱讀） */
+    .poster {
+      max-width: 800px;
+      margin: 0 auto;
+      background: var(--poster-bg);
+      border: 2px solid #dcd2be;
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 14px 36px rgba(28, 53, 87, 0.12);
+    }
+
+    /* 海報頂部主視覺 */
+    .poster-header {
+      background: linear-gradient(135deg, var(--navy) 0%, var(--navy-light) 100%);
+      color: #ffffff;
+      padding: 36px 28px 32px;
+      text-align: center;
+    }
+
+    .brand-tag {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      padding: 4px 16px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      letter-spacing: 1px;
+      margin-bottom: 12px;
+    }
+
+    .poster-header h1 {
+      font-size: 2.05rem;
+      font-weight: 900;
+      line-height: 1.3;
+      margin-bottom: 8px;
+    }
+
+    .poster-header h1 span {
+      color: #ffd166;
+      text-decoration: underline;
+      text-underline-offset: 6px;
+    }
+
+    .poster-header p {
+      font-size: 1.02rem;
+      color: #e4ecf7;
+    }
+
+    /* 7 大問題清單區 */
+    .poster-body {
+      padding: 24px 26px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+
+    .item-card {
+      background: #ffffff;
+      border: 1.5px solid var(--border);
+      border-radius: 15px;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.03);
+    }
+
+    /* 左側專屬情境插畫框 */
+    .illus-box {
+      width: 68px;
+      height: 68px;
+      border-radius: 14px;
+      background: #fdf6e9;
+      border: 1.5px solid #f0dfc0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .num-badge {
+      position: absolute;
+      top: -7px;
+      left: -7px;
+      background: var(--navy);
+      color: #ffffff;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      font-size: 0.78rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .illus-box svg {
+      width: 38px;
+      height: 38px;
+    }
+
+    /* 右側文字區塊 */
+    .item-content {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .q-title {
+      font-size: 1.08rem;
+      font-weight: 800;
+      color: var(--red-accent);
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .check-box {
+      display: inline-block;
+      width: 17px;
+      height: 17px;
+      border: 2px solid var(--red-accent);
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+
+    /* 單行精簡版 OS 氣泡 */
+    .os-bubble {
+      background: var(--os-bg);
+      color: #333a42;
+      font-size: 0.92rem;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 8px;
+      margin-bottom: 7px;
+      border-left: 4px solid #6b7280;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .os-badge {
+      display: inline-block;
+      background: #4b5563;
+      color: #ffffff;
+      font-size: 0.74rem;
+      padding: 1px 6px;
+      border-radius: 4px;
+      margin-right: 6px;
+      vertical-align: 1px;
+    }
+
+    .sol-line {
+      background: var(--green-soft);
+      color: var(--green-sol);
+      font-size: 0.93rem;
+      padding: 7px 12px;
+      border-radius: 8px;
+      border-left: 4px solid var(--green-sol);
+    }
+
+    .sol-line strong {
+      font-weight: 800;
+    }
+
+    /* 海報底部結語與雙按鈕區 */
+    .poster-footer {
+      background: #f8f2e6;
+      border-top: 2px dashed #dcd0b8;
+      padding: 24px 28px;
+      text-align: center;
+      margin-top: 8px;
+    }
+
+    .footer-story {
+      font-size: 1.02rem;
+      color: var(--navy);
+      font-weight: 800;
+      margin-bottom: 16px;
+    }
+
+    .footer-btns {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 14px;
+    }
+
+    .btn-try {
+      display: inline-block;
+      background: var(--red-accent);
+      color: #ffffff;
+      text-decoration: none;
+      font-size: 1rem;
+      font-weight: 800;
+      padding: 11px 26px;
+      border-radius: 999px;
+      box-shadow: 0 4px 12px rgba(200, 82, 59, 0.25);
+    }
+
+    .btn-line {
+      display: inline-block;
+      background: var(--line-green);
+      color: #ffffff;
+      text-decoration: none;
+      font-size: 1rem;
+      font-weight: 800;
+      padding: 11px 26px;
+      border-radius: 999px;
+      box-shadow: 0 4px 12px rgba(6, 199, 85, 0.25);
+    }
+
+    @media (max-width: 640px) {
+      .poster-header { padding: 28px 16px; }
+      .poster-header h1 { font-size: 1.5rem; }
+      .poster-body { padding: 16px 12px; }
+      .item-card { flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; }
+      .os-bubble { white-space: normal; }
+      .footer-btns { flex-direction: column; align-items: stretch; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="poster">
+    <!-- 海報主標題 -->
+    <header class="poster-header">
+      <div class="brand-tag">成語文豪書院｜玩轉數位學習小站</div>
+      <h1>學成語的 7 大崩潰日常<br><span>您跟孩子中了幾個？</span></h1>
+      <p>勾勾看，是不是每一題都說中了陪讀的心聲！</p>
+    </header>
+
+    <!-- 7 大問題＋單行 OS＋兩句解法 -->
+    <main class="poster-body">
+
+      <!-- 問題 1 -->
+      <article class="item-card">
+        <div class="illus-box">
+          <span class="num-badge">1</span>
+          <svg viewBox="0 0 64 64" fill="none">
+            <circle cx="32" cy="34" r="20" fill="#FFE0B2" stroke="#C8523B" stroke-width="3"/>
+            <path d="M22 28L28 31M42 28L36 31" stroke="#C8523B" stroke-width="3" stroke-linecap="round"/>
+            <path d="M24 43C27 39 37 39 40 43" stroke="#C8523B" stroke-width="3" stroke-linecap="round"/>
+            <path d="M18 14L22 20M46 14L42 20M32 10V17" stroke="#C8523B" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="item-content">
+          <div class="q-title"><span class="check-box"></span>每次叫孩子背成語都要三催四請，寫兩題就喊無聊？</div>
+          <div class="os-bubble"><span class="os-badge">OS</span>「每天背一個？你以為我家孩子我叫得動嗎，每晚都在上演親子大戰！」</div>
+          <div class="sol-line"><strong>解法：</strong>把練習變成<strong>「九宮格連線遊戲」與「抽卡牌收集」</strong>。邊玩邊抽圖鑑卡，讓孩子每天主動搶著破關！</div>
+        </div>
+      </article>
+
+      <!-- 問題 2 -->
+      <article class="item-card">
+        <div class="illus-box">
+          <span class="num-badge">2</span>
+          <svg viewBox="0 0 64 64" fill="none">
+            <rect x="14" y="12" width="36" height="42" rx="4" fill="#DCE8F8" stroke="#1C3557" stroke-width="3"/>
+            <path d="M22 12V54" stroke="#1C3557" stroke-width="3"/>
+            <text x="31" y="39" fill="#C8523B" font-size="22" font-weight="bold">?</text>
+          </svg>
+        </div>
+        <div class="item-content">
+          <div class="q-title"><span class="check-box"></span>翻開「教育部辭典」查意思，結果解釋比成語本身還難？</div>
+          <div class="os-bubble"><span class="os-badge">OS</span>「教育部辭典用『慎重』解釋『謹慎』？老娘是有那麼多美國時間陪解釋嗎？！」</div>
+          <div class="sol-line"><strong>解法：</strong>獨家設計<strong>「中班以上就能懂的白話解釋」</strong>，孩子自己看就懂。長大還能一鍵切換引經據典，一路用到高中！</div>
+        </div>
+      </article>
+
+      <!-- 問題 3 -->
+      <article class="item-card">
+        <div class="illus-box">
+          <span class="num-badge">3</span>
+          <svg viewBox="0 0 64 64" fill="none">
+            <rect x="12" y="38" width="40" height="10" rx="2" fill="#F6D365" stroke="#1C3557" stroke-width="2.5"/>
+            <rect x="15" y="27" width="36" height="10" rx="2" fill="#FDA085" stroke="#1C3557" stroke-width="2.5"/>
+            <rect x="18" y="16" width="32" height="10" rx="2" fill="#A1C4FD" stroke="#1C3557" stroke-width="2.5"/>
+          </svg>
+        </div>
+        <div class="item-content">
+          <div class="q-title"><span class="check-box"></span>厚重成語書翻兩頁就放棄，背過的過兩週又忘光光？</div>
+          <div class="os-bubble"><span class="os-badge">OS</span>「成語書厚到崩潰，2000個成語能一次記住？背完過兩週又忘光，金魚腦嗎？！」</div>
+          <div class="sol-line"><strong>解法：</strong>每次只給 <strong>20 題滾動水庫</strong>，記熟 2 題才補 2 題不超載。導入<strong>「萊特納系統」的「動態水庫」</strong>概念，結合科學間隔提取，會的往後退、錯題高頻強化！</div>
+        </div>
+      </article>
+
+      <!-- 問題 4 -->
+      <article class="item-card">
+        <div class="illus-box">
+          <span class="num-badge">4</span>
+          <svg viewBox="0 0 64 64" fill="none">
+            <path d="M18 44H46C51 44 54 40 54 35C54 30 50 27 45 27C44 19 37 14 29 14C21 14 15 20 15 28C11 29 9 33 9 37C9 41 13 44 18 44Z" fill="#E3F2FD" stroke="#1C3557" stroke-width="2.8"/>
+            <path d="M22 36L29 30L35 34L43 24" stroke="#1E5E44" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div class="item-content">
+          <div class="q-title"><span class="check-box"></span>練習沒有客製化進度與熟練度紀錄，換台設備就歸零？</div>
+          <div class="os-bubble"><span class="os-badge">OS</span>「測驗做完就沒了、換機就歸零，根本不知道孩子到底記熟了幾個！」</div>
+          <div class="sol-line"><strong>解法：</strong>建立<strong>個人化雲端學習檔案</strong>，精準記錄單題熟練度、自動<strong>收錄錯題</strong>並繪製成長曲線。換手機、平板登入進度無縫銜接！</div>
+        </div>
+      </article>
+
+      <!-- 問題 5 -->
+      <article class="item-card">
+        <div class="illus-box">
+          <span class="num-badge">5</span>
+          <svg viewBox="0 0 64 64" fill="none">
+            <rect x="14" y="12" width="32" height="40" rx="3" fill="#FFF9DB" stroke="#1C3557" stroke-width="2.8"/>
+            <path d="M20 22H40M20 30H36M20 38H30" stroke="#1C3557" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M36 46L50 32L55 37L41 51L35 52L36 46Z" fill="#C8523B"/>
+          </svg>
+        </div>
+        <div class="item-content">
+          <div class="q-title"><span class="check-box"></span>明明背了不少成語，一寫作文還是「很開心、很生氣」？</div>
+          <div class="os-bubble"><span class="os-badge">OS</span>「只會應付選擇題，一叫他寫作文句子就卡死，背了根本不會用！」</div>
+          <div class="sol-line"><strong>解法：</strong>結合<strong>克漏字、閱讀測驗、近反義詞與 12 大作文主題分類</strong>。杜絕翻卡記憶！孩子在生活情境中學會用法，寫作文馬上派上用場！</div>
+        </div>
+      </article>
+
+      <!-- 問題 6 -->
+      <article class="item-card">
+        <div class="illus-box">
+          <span class="num-badge">6</span>
+          <svg viewBox="0 0 64 64" fill="none">
+            <circle cx="32" cy="32" r="20" fill="#FFE8E3" stroke="#C8523B" stroke-width="3"/>
+            <circle cx="32" cy="32" r="11" fill="#FFFFFF" stroke="#C8523B" stroke-width="2.5"/>
+            <circle cx="32" cy="32" r="4" fill="#C8523B"/>
+          </svg>
+        </div>
+        <div class="item-content">
+          <div class="q-title"><span class="check-box"></span>月考前老師勾了一堆聯絡簿成語，想針對範圍複習卻沒辦法？</div>
+          <div class="os-bubble"><span class="os-badge">OS</span>「下禮拜就要月考了，市售題庫全都是死的，根本沒辦法只練指定範圍！」</div>
+          <div class="sol-line"><strong>解法：</strong>支援<strong>自訂考前題庫（最多 10 組）</strong>與<strong>「清零淘汰模式」</strong>。範圍固定不補新題、答對精熟就移出，看著剩餘題數一路歸零！</div>
+        </div>
+      </article>
+
+      <!-- 問題 7 -->
+      <article class="item-card">
+        <div class="illus-box">
+          <span class="num-badge">7</span>
+          <svg viewBox="0 0 64 64" fill="none">
+            <path d="M32 10L50 18V32C50 43 42 51 32 55C22 51 14 43 14 32V18L32 10Z" fill="#E6F4EA" stroke="#1E5E44" stroke-width="3"/>
+            <path d="M24 32L30 38L42 26" stroke="#1E5E44" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div class="item-content">
+          <div class="q-title"><span class="check-box"></span>怕下載一堆 App 佔空間、填個資，更怕忘記取消被自動扣款？</div>
+          <div class="os-bubble"><span class="os-badge">OS</span>「平板容量早爆了還要載 App，最討厭試用後偷偷綁定自動扣款！」</div>
+          <div class="sol-line"><strong>解法：</strong><strong>網頁直接開免裝 App</strong>、不蒐集多餘個資、單次方案<strong>絕不自動扣款</strong>。串接藍新金流並支援雙裝置同時登入，先試用喜歡再買！</div>
+        </div>
+      </article>
+
+    </main>
+
+    <!-- 海報底部收尾與雙按鈕 -->
+    <footer class="poster-footer">
+      <div class="footer-story">從「父子戰場」變成「早餐 5 分鐘玩九宮格玩到催著去上學」</div>
+      <div class="footer-btns">
+        <a href="https://chtunggh.github.io/CHTidioms/index.html" target="_blank" rel="noopener" class="btn-try">立即免費試用（免裝 App）</a>
+        <a href="https://line.me/R/ti/p/@787ubyzm" target="_blank" rel="noopener" class="btn-line">加官方 LINE 諮詢（@787ubyzm）</a>
+      </div>
+    </footer>
+  </div>
+
+</body>
+</html>
