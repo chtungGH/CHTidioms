@@ -56,7 +56,8 @@ export function getActiveThemeId() {
  */
 export function getHeroBannerUrl(pageKey, themeId = getActiveThemeId()) {
   const safeTheme = isValidTheme(themeId) ? themeId : DEFAULT_THEME_ID;
-  const safePage = ["home", "lobby", "games", "cards", "profile"].includes(pageKey) ? pageKey : "home";
+  const mappedPage = pageKey === "groups" ? "lobby" : pageKey;
+  const safePage = ["home", "lobby", "games", "cards", "profile"].includes(mappedPage) ? mappedPage : "home";
   const folder =
     safeTheme === "celadon"
       ? "celadon"

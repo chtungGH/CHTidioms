@@ -1,10 +1,11 @@
 // assets/js/router.js
 // 成語文豪學院 SPA 路由器：4 大主分頁（不寫死數量）＋ 隱藏商城 ＋ 測驗大廳 8 模組插槽
 
-import { applyTheme, initThemeObserver } from "./themes.js?v=20261208a";
+import { applyTheme, initThemeObserver } from "./themes.js?v=20261208g";
 import { ensureAccessReady, syncAuthHeaderButton } from "./accessGate.js";
 import { initTopBarMuteButton } from "./soundFX.js";
 import "./learningLog.js";
+import { resolveGroupsFeatureEnabled, getCachedGroupsFeatureState } from "./groupStore.js?v=20261208g";
 
 export const MODULES = [
   // 主導覽分頁（桌機頂部 + 手機底部固定）
@@ -12,6 +13,7 @@ export const MODULES = [
   { id: "lobby", name: "測驗大廳", shortName: "測驗", icon: "fa-graduation-cap", path: "../../modules/lobby/script.js", showInNav: true },
   { id: "games", name: "成語遊戲", shortName: "成語遊戲", icon: "fa-gamepad", path: "../../modules/games/script.js", showInNav: true },
   { id: "cards", name: "卡牌圖鑑", shortName: "卡牌圖鑑", icon: "fa-wand-magic-sparkles", path: "../../modules/cards/script.js", showInNav: true },
+  { id: "groups", name: "共學小組", shortName: "小組", icon: "fa-people-group", path: "../../modules/groups/script.js", showInNav: false, featureFlag: "groups" },
   { id: "badges", name: "成就徽章", shortName: "成就徽章", icon: "fa-medal", path: "../../modules/placeholder/script.js", showInNav: false, slotMeta: { num: 9, title: "成就徽章殿堂", desc: "收集學習里程碑與專屬榮譽徽章，敬請期待！" } },
   { id: "profile", name: "個人資料", shortName: "個人", icon: "fa-user-graduate", path: "../../modules/profile/script.js", showInNav: true },
 
@@ -37,10 +39,18 @@ function syncCurrentTheme(root = document) {
   applyTheme(themeId, root);
 }
 
+function isModuleFeatureEnabled(mod) {
+  if (!mod) return false;
+  if (mod.featureFlag === "groups") {
+    return Boolean(getCachedGroupsFeatureState().enabled);
+  }
+  return true;
+}
+
 function renderNav() {
   const desktopNav = document.getElementById("desktop-nav-menu");
   const mobileNav = document.getElementById("mobile-nav-menu");
-  const navModules = MODULES.filter((m) => m.showInNav);
+  const navModules = MODULES.filter((m) => (m.showInNav || m.featureFlag === "groups") && isModuleFeatureEnabled(m));
 
   if (desktopNav) {
     desktopNav.innerHTML = navModules.map((mod) => `
@@ -103,8 +113,13 @@ function updateNavActiveState(activeId) {
 const PAGE_BOOT_TS = Date.now();
 
 async function loadModule(rawId) {
-  const moduleId = MODULES.some((m) => m.id === rawId) ? rawId : "home";
-  const modConfig = MODULES.find((m) => m.id === moduleId);
+  let moduleId = MODULES.some((m) => m.id === rawId) ? rawId : "home";
+  let modConfig = MODULES.find((m) => m.id === moduleId);
+  if (modConfig && !isModuleFeatureEnabled(modConfig)) {
+    moduleId = "home";
+    modConfig = MODULES.find((m) => m.id === "home");
+    if (window.location.hash !== "#home") window.location.hash = "home";
+  }
   const container = document.getElementById("app-view");
   if (!container || !modConfig) return;
 
@@ -156,6 +171,20 @@ async function initRouter() {
 
   await ensureAccessReady();
   accessGateReady = true;
+
+  await resolveGroupsFeatureEnabled().catch(() => {});
+  renderNav();
+
+  if (window.UserStore?.subscribe) {
+    window.UserStore.subscribe(async (ev) => {
+      if (ev === "user:switched" || ev === "profile:synced") {
+        await resolveGroupsFeatureEnabled().catch(() => {});
+        renderNav();
+        const curHash = window.location.hash.replace("#", "") || "home";
+        updateNavActiveState(curHash);
+      }
+    });
+  }
 
   const initialHash = window.location.hash.replace("#", "") || "home";
   loadModule(initialHash);

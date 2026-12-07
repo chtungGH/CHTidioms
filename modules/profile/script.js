@@ -65,7 +65,7 @@ import { mountCheckinCalendar } from "../../assets/js/checkinCalendarUI.js";
 import { printIdiomListA4 } from "../../assets/js/printSheet.js";
 import { loadLearningLog, getCachedLearningLog } from "../../assets/js/learningLog.js";
 import { mountGrowthReport } from "../../assets/js/growthChartUI.js";
-import { THEME_CATALOG, getHeroBannerUrl, getActiveThemeId, applyTheme } from "../../assets/js/themes.js?v=20261208a";
+import { THEME_CATALOG, getHeroBannerUrl, getActiveThemeId, applyTheme } from "../../assets/js/themes.js?v=20261208g";
 
 const FALLBACK_AVATARS = [
   { id: "AV01", name: "青龍", category: "神獸", imageUrl: "" },

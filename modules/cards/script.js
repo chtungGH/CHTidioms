@@ -7,7 +7,7 @@ import {
   getFirebaseDb
 } from "../../assets/js/firebaseConfig.js";
 import { fetchVersionedData } from "../../assets/js/localCache.js";
-import { getHeroBannerUrl } from "../../assets/js/themes.js?v=20261208a";
+import { getHeroBannerUrl } from "../../assets/js/themes.js?v=20261208g";
 
 const CARD_IMAGE_CACHE_NAME = "chtidiom-owned-card-images-v1";
 const resolvedBlobMap = new Map();
@@ -589,6 +589,17 @@ export default {
       }).join("")}</div>`;
 
       window.showToast?.(`召喚完成！「${activePack.name}」消耗 ${totalCost} 點，獲得 ${times} 張收藏卡！`, "success");
+      try {
+        drawn.forEach(({ card }) => {
+          if (card && (card.rarity === "SSR" || card.rarity === "SR")) {
+            window.GroupBridge?.onRareCardPulled?.({
+              cardId: card.id,
+              cardName: card.name,
+              rarity: card.rarity
+            });
+          }
+        });
+      } catch {}
       renderCardCatalog();
     };
 

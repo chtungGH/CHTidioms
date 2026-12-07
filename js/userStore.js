@@ -714,6 +714,15 @@ const UserStore = (() => {
       });
     } catch {}
 
+    try {
+      window.GroupBridge?.onQuizRecorded?.({
+        moduleKey,
+        correctCount,
+        totalCount,
+        grantedPoints: reward.grantedPoints
+      });
+    } catch {}
+
     return promise.then(() => reward);
   }
 
