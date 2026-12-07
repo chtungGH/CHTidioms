@@ -9,7 +9,7 @@ import {
   loadWrongBook,
   openWrongBookModal
 } from "../../assets/js/wrongBook.js";
-import { getHeroBannerUrl } from "../../assets/js/themes.js";
+import { getHeroBannerUrl } from "../../assets/js/themes.js?v=20261208a";
 
 const LOBBY_SLOTS = [
   // 第一列（紅 → 橙 → 黃）：1 成語翻轉學習卡、2 核心釋義選擇、3 情境例句克漏字

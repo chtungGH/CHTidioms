@@ -26,7 +26,7 @@ import {
   openWrongBookModal
 } from "../../assets/js/wrongBook.js";
 import { openCheckinCalendarModal } from "../../assets/js/checkinCalendarUI.js";
-import { getHeroBannerUrl } from "../../assets/js/themes.js";
+import { getHeroBannerUrl } from "../../assets/js/themes.js?v=20261208a";
 
 const FALLBACK_ANNOUNCEMENTS = [
   {

@@ -7,7 +7,7 @@ import {
   getFirebaseDb
 } from "../../assets/js/firebaseConfig.js";
 import { fetchVersionedData } from "../../assets/js/localCache.js";
-import { getHeroBannerUrl } from "../../assets/js/themes.js";
+import { getHeroBannerUrl } from "../../assets/js/themes.js?v=20261208a";
 
 const CARD_IMAGE_CACHE_NAME = "chtidiom-owned-card-images-v1";
 const resolvedBlobMap = new Map();

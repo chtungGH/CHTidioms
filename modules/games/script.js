@@ -22,7 +22,7 @@ import {
 } from "../../assets/js/themeBlankEngine.js";
 import { getTypoEligibleIdioms, buildTypoQuestion } from "../../assets/js/typoGameEngine.js";
 import { renderIdiomDetailCardHtml } from "../../assets/js/expSelectorUI.js";
-import { getHeroBannerUrl } from "../../assets/js/themes.js";
+import { getHeroBannerUrl } from "../../assets/js/themes.js?v=20261208a";
 
 function renderGameExpSelectHtml(id, activeKey) {
   return `

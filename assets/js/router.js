@@ -1,7 +1,7 @@
 // assets/js/router.js
 // 成語文豪學院 SPA 路由器：4 大主分頁（不寫死數量）＋ 隱藏商城 ＋ 測驗大廳 8 模組插槽
 
-import { applyTheme, initThemeObserver } from "./themes.js";
+import { applyTheme, initThemeObserver } from "./themes.js?v=20261208a";
 import { ensureAccessReady, syncAuthHeaderButton } from "./accessGate.js";
 import { initTopBarMuteButton } from "./soundFX.js";
 import "./learningLog.js";
@@ -138,8 +138,11 @@ async function loadModule(rawId) {
       <div class="academy-card p-8 text-center space-y-3 my-8">
         <i class="fa-solid fa-triangle-exclamation text-3xl text-cinnabar"></i>
         <h3 class="font-serif font-black text-lg text-indigoInk">頁面載入發生異常</h3>
-        <p class="text-xs text-mutedText">請確認網路連線正常後重新整理頁面，或先返回首頁。</p>
-        <button type="button" onclick="window.location.hash='home'" class="px-4 py-2 rounded-xl bg-indigoInk text-white text-xs font-bold cursor-pointer">回到首頁</button>
+        <p class="text-xs text-mutedText">網站剛完成版本更新或網路連線暫時中斷，請點擊下方按鈕重新整理頁面。</p>
+        <div class="flex items-center justify-center gap-2.5 pt-1">
+          <button type="button" onclick="window.location.reload()" class="px-4 py-2 rounded-xl bg-cinnabar text-white text-xs font-black cursor-pointer">重新整理頁面</button>
+          <button type="button" onclick="window.location.hash='home'" class="px-4 py-2 rounded-xl bg-indigoInk text-white text-xs font-bold cursor-pointer">回到首頁</button>
+        </div>
       </div>
     `;
   }
