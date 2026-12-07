@@ -388,10 +388,17 @@ export default {
         const fallback = key === "easy" ? 10 : key === "hard" ? 30 : 20;
         return Math.max(0, Math.floor(store?.getRule?.(`crossword_${key}_points`, fallback) ?? fallback));
       };
+      const getCrosswordHintLimit = (preset = currentPresetKey) => {
+        const key = preset || (puzzle?.size >= 9 ? "hard" : puzzle?.size === 8 ? "medium" : "easy");
+        if (key === "easy") return 1;   // 7×7 入門：最多 1 次提示
+        if (key === "hard") return 3;   // 9×9 大師：最多 3 次提示
+        return 2;                       // 8×8 標準：最多 2 次提示
+      };
 
       let rewardGranted = false;
       let lastEarnedPoints = 0;
       let revealedAll = false;
+      let hintPenaltyNoPoints = false;
       let hintsUsed = 0;
 
       // 放大詳解視窗：依注音朗讀成語同時彈出不截斷完整解釋，支援 4 種解釋與分級例句即時切換
@@ -469,6 +476,7 @@ export default {
         rewardGranted = false;
         lastEarnedPoints = 0;
         revealedAll = false;
+        hintPenaltyNoPoints = false;
         hintsUsed = 0;
         const pool = buildPoolForLevel();
         puzzle = generateCrosswordPuzzle(pool, currentPresetKey);
@@ -571,24 +579,34 @@ export default {
         if (allDone && !rewardGranted && !revealedAll) {
           rewardGranted = true;
           window.SoundFX?.playVictory();
-          let earnedPts = getCrosswordRewardPoints();
-          let capped = false;
-          if (store) {
-            const reward = await store.recordQuizSession("crossword", {
-              correctCount: 1,
-              totalCount: 1,
-              preset: currentPresetKey
-            });
-            earnedPts = Number(reward?.grantedPoints || 0);
-            capped = Boolean(reward?.capped);
+          const hintLimit = getCrosswordHintLimit();
+          if (hintsUsed > hintLimit) {
+            hintPenaltyNoPoints = true;
+            lastEarnedPoints = 0;
+            window.showToast?.(
+              `🎉 ${puzzle.size}×${puzzle.size} 縱橫填字完成！因提示已用 ${hintsUsed} 次（超過上限 ${hintLimit} 次），本局不計點數。`,
+              "warn"
+            );
+          } else {
+            let earnedPts = getCrosswordRewardPoints();
+            let capped = false;
+            if (store) {
+              const reward = await store.recordQuizSession("crossword", {
+                correctCount: 1,
+                totalCount: 1,
+                preset: currentPresetKey
+              });
+              earnedPts = Number(reward?.grantedPoints || 0);
+              capped = Boolean(reward?.capped);
+            }
+            lastEarnedPoints = earnedPts;
+            window.showToast?.(
+              earnedPts > 0
+                ? `🎉 ${puzzle.size}×${puzzle.size} 縱橫填字通關！獲得 +${earnedPts} 文豪點數！`
+                : `🎉 ${puzzle.size}×${puzzle.size} 縱橫填字通關！${capped ? "（今日縱橫填字點數已達上限）" : ""}`,
+              "success"
+            );
           }
-          lastEarnedPoints = earnedPts;
-          window.showToast?.(
-            earnedPts > 0
-              ? `🎉 ${puzzle.size}×${puzzle.size} 縱橫填字通關！獲得 +${earnedPts} 文豪點數！`
-              : `🎉 ${puzzle.size}×${puzzle.size} 縱橫填字通關！${capped ? "（今日縱橫填字點數已達上限）" : ""}`,
-            "success"
-          );
         }
       };
 
@@ -829,8 +847,16 @@ export default {
                   <button type="button" id="cw-clear-cell" class="px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-sm font-bold text-inkText cursor-pointer">
                     <i class="fa-solid fa-eraser mr-1"></i>清除此格
                   </button>
-                  <button type="button" id="cw-hint-char" class="px-4 py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-sm font-black cursor-pointer">
-                    <i class="fa-solid fa-lightbulb mr-1"></i>提示一字（已用 ${hintsUsed}）
+                  <button type="button" id="cw-hint-char" class="px-4 py-2.5 rounded-xl border text-sm font-black cursor-pointer ${
+                    hintsUsed > getCrosswordHintLimit()
+                      ? "bg-rose-50 hover:bg-rose-100 border-rose-300 text-cinnabar"
+                      : "bg-amber-100 hover:bg-amber-200 border-amber-300 text-amber-950"
+                  }">
+                    <i class="fa-solid fa-lightbulb mr-1"></i>${
+                      hintsUsed > getCrosswordHintLimit()
+                        ? `提示一字（已超限 ${hintsUsed}/${getCrosswordHintLimit()}・本局不計分）`
+                        : `提示一字（已用 ${hintsUsed}/${getCrosswordHintLimit()}）`
+                    }
                   </button>
                   <button type="button" id="cw-reveal-all" class="px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-300 text-cinnabar text-sm font-black cursor-pointer">
                     <i class="fa-solid fa-eye mr-1"></i>顯示解答
@@ -868,13 +894,18 @@ export default {
                       ? `📖 已揭曉 ${puzzle.size}×${puzzle.size} 全部 ${puzzle.placed.length} 則解答`
                       : `🎉 完成 ${puzzle.size}×${puzzle.size} 全部 ${puzzle.placed.length} 則成語！`}
                   </h3>
-                  ${!revealedAll ? `
-                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 border border-amber-400 text-amber-950 text-sm font-black shrink-0">
-                      <i class="fa-solid fa-coins text-amber-600"></i>
-                      <span>+${lastEarnedPoints} 分</span>
-                      <span class="text-xs font-bold text-amber-800">（總 ${Number(store?.getState?.()?.profile?.points || 0)} 點）</span>
-                    </span>
-                  ` : `<span class="text-xs font-bold text-mutedText">顯示解答本局不計點數</span>`}
+                  ${!revealedAll ? (
+                    hintPenaltyNoPoints
+                      ? `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 border border-rose-300 text-cinnabar text-xs sm:text-sm font-black shrink-0">
+                          <i class="fa-solid fa-lightbulb"></i>
+                          <span>提示已用 ${hintsUsed}/${getCrosswordHintLimit()} 次（超過上限，本局不計點數）</span>
+                        </span>`
+                      : `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 border border-amber-400 text-amber-950 text-sm font-black shrink-0">
+                          <i class="fa-solid fa-coins text-amber-600"></i>
+                          <span>+${lastEarnedPoints} 分</span>
+                          <span class="text-xs font-bold text-amber-800">（總 ${Number(store?.getState?.()?.profile?.points || 0)} 點）</span>
+                        </span>`
+                  ) : `<span class="text-xs font-bold text-mutedText">顯示解答本局不計點數</span>`}
                 </div>
 
                 <p class="text-xs sm:text-sm font-bold ${revealedAll ? "text-mutedText" : "text-emerald-800"}">
@@ -1040,6 +1071,13 @@ export default {
               target = puzzle.grid[next.r][next.c];
             }
             hintsUsed++;
+            const hintLimit = getCrosswordHintLimit();
+            if (hintsUsed === hintLimit + 1) {
+              window.showToast?.(
+                `⚠️ 已超過 ${puzzle.size}×${puzzle.size} 免費提示上限（${hintLimit} 次），本局完成將不計點數，但仍可繼續練習！`,
+                "warn"
+              );
+            }
             const matchingTile = puzzle.tiles.find((t) => !t.used && t.ch === target.ch) || null;
             await placeCharIntoSelected(target.ch, matchingTile);
           };
