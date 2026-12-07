@@ -53,7 +53,7 @@ import {
   submitDailyChallengeResult,
   syncQuizStatsToGroup,
   updateMemberWishlist
-} from "../../assets/js/groupStore.js?v=20261208g";
+} from "../../assets/js/groupStore.js?v=20261208g2";
 import {
   MAX_DAILY_TRADES,
   ANY_SAME_RARITY_ID,

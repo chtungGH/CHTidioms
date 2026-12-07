@@ -12,7 +12,7 @@ import {
   getSandboxRootForTrade,
   saveSandboxRootForTrade,
   pushGroupFeed
-} from "./groupStore.js";
+} from "./groupStore.js?v=20261208g2";
 
 export const MAX_DAILY_TRADES = 3;
 export const ANY_SAME_RARITY_ID = "__ANY_SAME_RARITY__";

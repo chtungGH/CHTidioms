@@ -494,10 +494,12 @@ export async function joinGroupByInviteCode(rawCode, db = getFirebaseDb()) {
     throw new Error(`每位學員最多可同時加入 ${MAX_GROUPS_PER_USER} 個小組`);
   }
 
-  if (shouldUseSandbox(actor.uid) || !db) {
+  const joinInSandbox = () => {
     const sb = readSandboxRoot();
     const gid = sb.invites[code];
-    if (!gid || !sb.groups[gid]) throw new Error("找不到對應的小組邀請碼，請向組長確認！");
+    if (!gid || !sb.groups[gid]) {
+      throw new Error(`找不到邀請碼「${code}」對應的小組（提示：輸入框內的 WK8492 僅為格式範例，請先建立小組或向組長取得實際邀請碼）`);
+    }
     const grp = sb.groups[gid];
     const memCount = Object.keys(grp.members || {}).length;
     if (!grp.members?.[actor.uid] && memCount >= Number(grp.meta?.maxMembers || MAX_GROUP_MEMBERS)) {
@@ -525,38 +527,52 @@ export async function joinGroupByInviteCode(rawCode, db = getFirebaseDb()) {
     writeSandboxRoot(sb);
     notifySandboxChanged();
     return { groupId: gid, group: grp };
+  };
+
+  if (shouldUseSandbox(actor.uid) || !db) {
+    return joinInSandbox();
   }
 
-  const invSnap = await db.ref(`groupInvites/${code}`).once("value");
-  if (!invSnap.exists()) throw new Error("找不到對應的小組邀請碼，請向組長確認！");
-  const gid = String(invSnap.val() || "").trim();
-  const grpSnap = await db.ref(`groups/${gid}`).once("value");
-  if (!grpSnap.exists()) throw new Error("此小組已不存在或已解散");
-  const grp = grpSnap.val();
-  const memCount = Object.keys(grp.members || {}).length;
-  if (!grp.members?.[actor.uid] && memCount >= Number(grp.meta?.maxMembers || MAX_GROUP_MEMBERS)) {
-    throw new Error("此小組人數已達上限（30 人）");
-  }
+  try {
+    const invSnap = await db.ref(`groupInvites/${code}`).once("value");
+    if (!invSnap.exists()) {
+      throw new Error(`找不到邀請碼「${code}」對應的小組，請向組長確認！（提示：WK8492 僅為輸入範例）`);
+    }
+    const gid = String(invSnap.val() || "").trim();
+    const grpSnap = await db.ref(`groups/${gid}`).once("value");
+    if (!grpSnap.exists()) throw new Error("此小組已不存在或已解散");
+    const grp = grpSnap.val();
+    const memCount = Object.keys(grp.members || {}).length;
+    if (!grp.members?.[actor.uid] && memCount >= Number(grp.meta?.maxMembers || MAX_GROUP_MEMBERS)) {
+      throw new Error("此小組人數已達上限（30 人）");
+    }
 
-  if (!grp.members?.[actor.uid]) {
-    await db.ref(`groups/${gid}/members/${actor.uid}`).set({
-      uid: actor.uid,
-      name: actor.name,
-      avatarUrl: actor.avatarUrl,
-      role: "member",
-      joinedAt: Date.now(),
-      wishlist: []
-    });
-    await pushGroupFeed(gid, {
-      type: "member_joined",
-      actorUid: actor.uid,
-      actorName: actor.name,
-      payload: {}
-    }, db);
+    if (!grp.members?.[actor.uid]) {
+      await db.ref(`groups/${gid}/members/${actor.uid}`).set({
+        uid: actor.uid,
+        name: actor.name,
+        avatarUrl: actor.avatarUrl,
+        role: "member",
+        joinedAt: Date.now(),
+        wishlist: []
+      });
+      await pushGroupFeed(gid, {
+        type: "member_joined",
+        actorUid: actor.uid,
+        actorName: actor.name,
+        payload: {}
+      }, db);
+    }
+    await db.ref(`${DB_PATHS.USERS}/${actor.uid}/groupIds/${gid}`).set(true);
+    setLocalCachedUserGroupIds(actor.uid, [...existingIds, gid]);
+    return { groupId: gid, group: grp };
+  } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      setLocalSandboxMode(true, "Firebase 安全規則尚未更新（請將 firebase.rules.json 發布至 Firebase Console），目前已先切換本機模擬模式。");
+      return joinInSandbox();
+    }
+    throw err;
   }
-  await db.ref(`${DB_PATHS.USERS}/${actor.uid}/groupIds/${gid}`).set(true);
-  setLocalCachedUserGroupIds(actor.uid, [...existingIds, gid]);
-  return { groupId: gid, group: grp };
 }
 
 export async function leaveGroup(groupId, db = getFirebaseDb()) {
