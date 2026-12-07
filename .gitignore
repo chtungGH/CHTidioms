@@ -5,9 +5,10 @@ redesign-preview/
 1129TEST.txt
 chtidiom_pro*.html
 
-# 後台腳本與資料庫規則（僅保留於本機）
+# 後台腳本、資料庫規則與私人產品規劃文件（僅保留於本機）
 gas/
 firebase.rules.json
+docs-private/
 
 # 未使用之實驗樣式
 assets/css/skins.css
