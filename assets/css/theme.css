@@ -18,21 +18,38 @@ html[data-theme="academy"] {
   --text-muted: #6B6258;
 }
 
-/* 預留未來多主題擴充範例：青瓷雅韻（之後可在 themes.js 開放） */
+/* 宋代青瓷雅韻（成熟文創風 — 高年級／國高中／成人專屬） */
 html[data-theme="celadon"] {
-  --bg-paper: #F4F8F6;
-  --bg-paper-dark: #E6F0EC;
-  --bg-dot: #D1E3DC;
+  --bg-paper: #F2F6F3;
+  --bg-paper-dark: #E6EFEA;
+  --bg-dot: rgba(34, 88, 79, 0.085);
   --surface-card: #FFFFFF;
-  --border-subtle: #D5E5DE;
-  --ink-primary: #174B45;
-  --ink-primary-light: #22665E;
-  --accent-cinnabar: #B84A39;
-  --accent-cinnabar-hover: #963829;
-  --accent-gilded: #CA8A04;
-  --accent-jade: #0F766E;
-  --text-main: #1F2937;
-  --text-muted: #4B5E58;
+  --border-subtle: #D5E2DC;
+  --ink-primary: #173B36;
+  --ink-primary-light: #1F574F;
+  --accent-cinnabar: #A94438;
+  --accent-cinnabar-hover: #8C3328;
+  --accent-gilded: #B78732;
+  --accent-jade: #1D5C53;
+  --text-main: #1F2D2B;
+  --text-muted: #556864;
+}
+
+/* 粉櫻花語（優雅柔和風 — 日系水彩粉霧氣質專屬） */
+html[data-theme="sakura"] {
+  --bg-paper: #FDF6F7;
+  --bg-paper-dark: #F6E9EC;
+  --bg-dot: rgba(181, 83, 107, 0.085);
+  --surface-card: #FFFFFF;
+  --border-subtle: #ECD8DE;
+  --ink-primary: #4A2535;
+  --ink-primary-light: #6E3950;
+  --accent-cinnabar: #B5536B;
+  --accent-cinnabar-hover: #963E54;
+  --accent-gilded: #C79248;
+  --accent-jade: #6B8E78;
+  --text-main: #3A262E;
+  --text-muted: #7C626C;
 }
 
 body {
@@ -46,9 +63,43 @@ body {
   background-attachment: fixed;
 }
 
+html[data-theme="celadon"] body {
+  background-image:
+    radial-gradient(var(--bg-dot) 1px, transparent 1px),
+    linear-gradient(180deg, #F5F8F6 0%, #EAF1ED 100%);
+}
+
+html[data-theme="sakura"] body {
+  background-image:
+    radial-gradient(var(--bg-dot) 1px, transparent 1px),
+    linear-gradient(180deg, #FEF9FA 0%, #F7EAED 100%);
+}
+
 .academy-header {
   background-color: rgba(251, 247, 238, 0.93);
   border-bottom: 1.5px solid #E5D9C4;
+}
+
+html[data-theme="celadon"] .academy-header {
+  background-color: rgba(246, 250, 248, 0.94);
+  border-bottom: 1px solid #D5E2DC;
+}
+
+html[data-theme="sakura"] .academy-header {
+  background-color: rgba(253, 246, 247, 0.94);
+  border-bottom: 1px solid #ECD8DE;
+}
+
+html[data-theme="celadon"] footer,
+html[data-theme="celadon"] #mobile-nav-menu {
+  background-color: rgba(255, 255, 255, 0.95) !important;
+  border-color: #D5E2DC !important;
+}
+
+html[data-theme="sakura"] footer,
+html[data-theme="sakura"] #mobile-nav-menu {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  border-color: #ECD8DE !important;
 }
 
 .academy-card {
@@ -56,6 +107,20 @@ body {
   border: 1.5px solid var(--border-subtle);
   border-radius: 1.25rem;
   box-shadow: 0 8px 24px -14px rgba(48, 36, 20, 0.16);
+}
+
+html[data-theme="celadon"] .academy-card {
+  border-radius: 0.9rem;
+  border-width: 1px;
+  border-color: #D5E2DC;
+  box-shadow: 0 8px 24px -16px rgba(23, 59, 54, 0.14);
+}
+
+html[data-theme="sakura"] .academy-card {
+  border-radius: 1.1rem;
+  border-width: 1px;
+  border-color: #ECD8DE;
+  box-shadow: 0 8px 24px -16px rgba(138, 60, 84, 0.14);
 }
 
 .academy-card-hover {
@@ -66,6 +131,18 @@ body {
   transform: translateY(-3px);
   border-color: #C9B799;
   box-shadow: 0 18px 34px -14px rgba(35, 55, 77, 0.18);
+}
+
+html[data-theme="celadon"] .academy-card-hover:hover {
+  transform: translateY(-2px);
+  border-color: #9BB8AE;
+  box-shadow: 0 14px 28px -16px rgba(23, 59, 54, 0.2);
+}
+
+html[data-theme="sakura"] .academy-card-hover:hover {
+  transform: translateY(-2px);
+  border-color: #DCAAB8;
+  box-shadow: 0 14px 28px -16px rgba(138, 60, 84, 0.2);
 }
 
 /* ==================== 繪本書院風核心元件 ==================== */
@@ -82,6 +159,20 @@ body {
   letter-spacing: 0.06em;
 }
 
+html[data-theme="celadon"] .seal-stamp {
+  border-color: #A94438;
+  color: #A94438;
+  background: rgba(169, 68, 56, 0.06);
+  border-radius: 5px;
+}
+
+html[data-theme="sakura"] .seal-stamp {
+  border-color: #B5536B;
+  color: #9E3F57;
+  background: rgba(181, 83, 107, 0.08);
+  border-radius: 8px;
+}
+
 .btn-storybook {
   border-bottom: 4px solid rgba(0, 0, 0, 0.2);
   transition: transform 0.12s ease, border-bottom-width 0.12s ease, filter 0.15s ease;
@@ -94,6 +185,26 @@ body {
 .btn-storybook:active {
   transform: translateY(2px);
   border-bottom-width: 2px;
+}
+
+html[data-theme="celadon"] .btn-storybook {
+  border-bottom-width: 1px;
+  border-bottom-color: rgba(0, 0, 0, 0.14);
+}
+
+html[data-theme="celadon"] .btn-storybook:active {
+  transform: translateY(1px);
+  border-bottom-width: 1px;
+}
+
+html[data-theme="sakura"] .btn-storybook {
+  border-bottom-width: 2px;
+  border-bottom-color: rgba(110, 40, 62, 0.18);
+}
+
+html[data-theme="sakura"] .btn-storybook:active {
+  transform: translateY(1px);
+  border-bottom-width: 1px;
 }
 
 /* 單層導覽書籤底線 */
@@ -111,10 +222,36 @@ body {
   background-color: rgba(241, 231, 213, 0.65);
 }
 
+html[data-theme="celadon"] .desktop-nav-btn {
+  color: #556864;
+}
+
+html[data-theme="celadon"] .desktop-nav-btn:hover {
+  color: #173B36;
+  background-color: rgba(213, 226, 220, 0.45);
+}
+
+html[data-theme="sakura"] .desktop-nav-btn {
+  color: #7C626C;
+}
+
+html[data-theme="sakura"] .desktop-nav-btn:hover {
+  color: #4A2535;
+  background-color: rgba(246, 233, 236, 0.72);
+}
+
 .desktop-nav-btn.is-active {
   color: #18283B;
   font-weight: 900;
   background-color: transparent;
+}
+
+html[data-theme="celadon"] .desktop-nav-btn.is-active {
+  color: #173B36;
+}
+
+html[data-theme="sakura"] .desktop-nav-btn.is-active {
+  color: #4A2535;
 }
 
 .desktop-nav-btn.is-active::after {
@@ -128,6 +265,16 @@ body {
   background: #C8533B;
 }
 
+html[data-theme="celadon"] .desktop-nav-btn.is-active::after {
+  height: 2.5px;
+  background: #1D5C53;
+}
+
+html[data-theme="sakura"] .desktop-nav-btn.is-active::after {
+  height: 2.5px;
+  background: #B5536B;
+}
+
 /* 統一五大主分頁繪本橫幅（標準模式 296px 高度完全一致） */
 .hero-banner-wrap {
   position: relative;
@@ -137,6 +284,20 @@ body {
   background-color: #FBF6EC;
   box-shadow: 0 18px 40px -20px rgba(48, 36, 20, 0.24);
   min-height: 256px;
+}
+
+html[data-theme="celadon"] .hero-banner-wrap {
+  border-radius: 18px !important;
+  border-color: #CFDCD6 !important;
+  background-color: #F2F6F3 !important;
+  box-shadow: 0 18px 38px -24px rgba(23, 59, 54, 0.22);
+}
+
+html[data-theme="sakura"] .hero-banner-wrap {
+  border-radius: 22px !important;
+  border-color: #E8CFD7 !important;
+  background-color: #FDF6F7 !important;
+  box-shadow: 0 18px 38px -24px rgba(138, 60, 84, 0.2);
 }
 
 @media (min-width: 640px) {
@@ -159,6 +320,22 @@ body {
   object-fit: cover;
   object-position: right center;
   pointer-events: none;
+}
+
+html[data-theme="celadon"] .hero-banner-art {
+  object-position: right 64% !important;
+}
+
+html[data-theme="celadon"] .hero-banner-art[data-hero-page="lobby"] {
+  object-position: right 48% !important;
+}
+
+html[data-theme="sakura"] .hero-banner-art {
+  object-position: right 64% !important;
+}
+
+html[data-theme="sakura"] .hero-banner-art[data-hero-page="lobby"] {
+  object-position: right 52% !important;
 }
 
 .hero-banner-art-spot {
@@ -184,6 +361,127 @@ body {
     rgba(251, 246, 236, 0) 100%
   );
   pointer-events: none;
+}
+
+html[data-theme="celadon"] .hero-banner-scrim {
+  background: linear-gradient(
+    90deg,
+    rgba(242, 246, 243, 0.97) 0%,
+    rgba(242, 246, 243, 0.88) 42%,
+    rgba(242, 246, 243, 0.14) 64%,
+    rgba(242, 246, 243, 0) 100%
+  ) !important;
+}
+
+html[data-theme="sakura"] .hero-banner-scrim {
+  background: linear-gradient(
+    90deg,
+    rgba(253, 246, 247, 0.96) 0%,
+    rgba(253, 246, 247, 0.86) 42%,
+    rgba(253, 246, 247, 0.14) 64%,
+    rgba(253, 246, 247, 0) 100%
+  ) !important;
+}
+
+/* 青瓷雅韻：統一將暖紙內嵌色微調成淡青宣紙，呈現沉靜一致的文創書院質感 */
+html[data-theme="celadon"] #app-view .bg-\[\#FAF5EB\],
+html[data-theme="celadon"] #app-view .bg-\[\#FAF6EE\] {
+  background-color: #F2F7F4 !important;
+  border-color: #D8E4DF !important;
+}
+
+html[data-theme="celadon"] #app-view .text-indigoInk,
+html[data-theme="celadon"] header .text-indigoInk {
+  color: #173B36 !important;
+}
+
+html[data-theme="celadon"] #app-view .bg-indigoInk {
+  background-color: #173B36 !important;
+}
+
+html[data-theme="celadon"] #app-view .bg-cinnabar.btn-storybook {
+  background-color: #1D5C53 !important;
+}
+
+html[data-theme="celadon"] #app-view .bg-cinnabar.btn-storybook:hover {
+  background-color: #14463F !important;
+}
+
+html[data-theme="celadon"] #avatar-popover {
+  background-color: #FFFFFF !important;
+  border-color: #CFDCD6 !important;
+}
+
+/* 粉櫻花語：柔和淡櫻紙感與深梅棕墨色、玫瑰粉莓主鍵 */
+html[data-theme="sakura"] #app-view .bg-\[\#FAF5EB\],
+html[data-theme="sakura"] #app-view .bg-\[\#FAF6EE\] {
+  background-color: #FDF4F6 !important;
+  border-color: #ECD8DE !important;
+}
+
+html[data-theme="sakura"] #app-view .text-indigoInk,
+html[data-theme="sakura"] header .text-indigoInk {
+  color: #4A2535 !important;
+}
+
+html[data-theme="sakura"] #app-view .bg-indigoInk {
+  background-color: #4A2535 !important;
+}
+
+html[data-theme="sakura"] #brand-home-btn .bg-cinnabar,
+html[data-theme="sakura"] #app-view .bg-cinnabar.btn-storybook,
+html[data-theme="sakura"] #top-auth-action-btn.bg-cinnabar {
+  background-color: #B5536B !important;
+  border-color: rgba(150, 62, 84, 0.35) !important;
+}
+
+html[data-theme="sakura"] #app-view .bg-cinnabar.btn-storybook:hover,
+html[data-theme="sakura"] #top-auth-action-btn.bg-cinnabar:hover {
+  background-color: #963E54 !important;
+}
+
+html[data-theme="sakura"] #avatar-popover {
+  background-color: #FFFFFF !important;
+  border-color: #E8CFD7 !important;
+}
+
+/* 頭像下拉選單內的三風格快捷膠囊按鈕 */
+.top-theme-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 0.4rem 0.35rem;
+  border-radius: 0.65rem;
+  border: 1.5px solid #E2D5C0;
+  background: #FFFFFF;
+  color: #5C5248;
+  font-size: 11px;
+  font-weight: 800;
+  transition: all 0.16s ease;
+  cursor: pointer;
+}
+
+.top-theme-pill:hover {
+  border-color: #BFA98B;
+  color: #23374D;
+}
+
+.top-theme-pill.is-active {
+  background: #23374D;
+  border-color: #23374D;
+  color: #FFFFFF;
+  box-shadow: 0 4px 10px -6px rgba(35, 55, 77, 0.55);
+}
+
+html[data-theme="celadon"] .top-theme-pill.is-active {
+  background: #1D5C53;
+  border-color: #1D5C53;
+}
+
+html[data-theme="sakura"] .top-theme-pill.is-active {
+  background: #B5536B;
+  border-color: #B5536B;
 }
 
 .blend-paper {

@@ -51,7 +51,7 @@
       }
     };
   </script>
-  <link rel="stylesheet" href="./assets/css/theme.css?v=20261206c" />
+  <link rel="stylesheet" href="./assets/css/theme.css?v=20261207b" />
 </head>
 <body class="min-h-screen flex flex-col selection:bg-indigoInk selection:text-white">
 
@@ -138,6 +138,30 @@
                 <i class="fa-solid fa-volume-high"></i>
                 <span>聲音</span>
               </button>
+            </div>
+
+            <div class="rounded-xl border border-[#DFD2BC] bg-paperDark/70 p-2 space-y-1.5">
+              <div class="flex items-center justify-between text-[11px] font-bold px-0.5">
+                <span class="flex items-center gap-1.5 text-indigoInk font-black">
+                  <i class="fa-solid fa-palette text-cinnabar"></i>
+                  <span>介面風格</span>
+                </span>
+                <span id="top-theme-label" class="font-bold text-mutedText">繪本書院</span>
+              </div>
+              <div class="grid grid-cols-3 gap-1.5" role="group" aria-label="切換介面風格">
+                <button type="button" data-top-theme-pick="academy" class="top-theme-pill is-active" aria-pressed="true" title="繪本書院（橘貓書僮）">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0 border border-black/15" style="background:#C8533B"></span>
+                  <span>繪本</span>
+                </button>
+                <button type="button" data-top-theme-pick="celadon" class="top-theme-pill" aria-pressed="false" title="青瓷雅韻（成熟文創）">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0 border border-black/15" style="background:#1D5C53"></span>
+                  <span>青瓷</span>
+                </button>
+                <button type="button" data-top-theme-pick="sakura" class="top-theme-pill" aria-pressed="false" title="粉櫻花語（優雅柔和）">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0 border border-black/15" style="background:#B5536B"></span>
+                  <span>粉櫻</span>
+                </button>
+              </div>
             </div>
 
             <button id="top-auth-action-btn" type="button" class="w-full bg-cinnabar hover:bg-cinnabarHover text-white text-xs font-black px-3 py-2.5 rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer btn-storybook">
@@ -299,6 +323,7 @@
           practiceCount
         });
         syncFontScaleButton(UserStore.getFontScale?.() || "standard");
+        window.ThemeManager?.syncTopThemeButtonUI?.(UserStore.getTheme?.() || document.documentElement.dataset.theme || "academy");
         UserStore.refreshDOM();
         if (window.AccessGate && typeof window.AccessGate.syncAuthHeaderButton === "function") {
           window.AccessGate.syncAuthHeaderButton();
@@ -328,6 +353,22 @@
           if (e.key === "Escape") closeAvatarPopover();
         });
       }
+
+      document.querySelectorAll("[data-top-theme-pick]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const next = btn.getAttribute("data-top-theme-pick") || "academy";
+          if (typeof window.applyTheme === "function") {
+            window.applyTheme(next, document);
+          } else {
+            document.documentElement.dataset.theme = next;
+            try { localStorage.setItem("chtidiom_active_theme", next); } catch {}
+          }
+          if (window.UserStore?.setTheme) {
+            window.UserStore.setTheme(next);
+          }
+          window.SoundFX?.playTap?.();
+        });
+      });
 
       const fontBtn = document.getElementById("top-font-btn");
       if (fontBtn) {
@@ -373,6 +414,6 @@
   </script>
 
   <!-- SPA 模組化路由器 -->
-  <script type="module" src="./assets/js/router.js?v=20261206c"></script>
+  <script type="module" src="./assets/js/router.js?v=20261207b"></script>
 </body>
 </html>

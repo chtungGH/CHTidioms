@@ -7,6 +7,7 @@ import {
   getFirebaseDb
 } from "../../assets/js/firebaseConfig.js";
 import { fetchVersionedData } from "../../assets/js/localCache.js";
+import { getHeroBannerUrl } from "../../assets/js/themes.js";
 
 const CARD_IMAGE_CACHE_NAME = "chtidiom-owned-card-images-v1";
 const resolvedBlobMap = new Map();
@@ -91,9 +92,9 @@ export default {
 
     container.innerHTML = `
       <div class="space-y-6 animate-fade-in">
-        <!-- 統一高度繪本主橫幅（卡牌圖鑑） -->
+        <!-- 統一高度主橫幅（卡牌圖鑑；支援繪本書院／青瓷雅韻即時切換） -->
         <section class="hero-banner-wrap relative overflow-hidden rounded-[26px] border-[1.5px] border-[#E2D5BE] bg-[#FBF6EC] min-h-[256px] sm:h-[296px]">
-          <img src="./assets/img/storybook/hero-cards.jpg?v=20261206c" alt="卡牌圖鑑貓咪小書生插畫" class="hero-banner-art absolute inset-0 w-full h-full object-cover pointer-events-none" style="object-position: right 36%;" />
+          <img data-hero-page="cards" src="${getHeroBannerUrl("cards")}" alt="卡牌圖鑑插畫" class="hero-banner-art absolute inset-0 w-full h-full object-cover pointer-events-none" style="object-position: right 36%;" />
           <div class="hero-banner-scrim absolute inset-0 pointer-events-none" style="background: linear-gradient(90deg, rgba(251,246,236,0.96) 0%, rgba(251,246,236,0.89) 44%, rgba(251,246,236,0.16) 68%, rgba(251,246,236,0) 100%);"></div>
           <div class="relative z-10 h-full flex flex-col justify-center p-6 sm:px-9 sm:py-7 max-w-2xl">
             <div class="flex items-center gap-2 mb-2.5">

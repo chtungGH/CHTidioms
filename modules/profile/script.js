@@ -65,6 +65,7 @@ import { mountCheckinCalendar } from "../../assets/js/checkinCalendarUI.js";
 import { printIdiomListA4 } from "../../assets/js/printSheet.js";
 import { loadLearningLog, getCachedLearningLog } from "../../assets/js/learningLog.js";
 import { mountGrowthReport } from "../../assets/js/growthChartUI.js";
+import { THEME_CATALOG, getHeroBannerUrl, getActiveThemeId, applyTheme } from "../../assets/js/themes.js";
 
 const FALLBACK_AVATARS = [
   { id: "AV01", name: "青龍", category: "神獸", imageUrl: "" },
@@ -399,9 +400,9 @@ export default {
 
     container.innerHTML = `
       <div class="space-y-6 animate-fade-in">
-        <!-- 統一高度繪本主橫幅（個人資料） -->
+        <!-- 統一高度主橫幅（個人資料；支援繪本書院／青瓷雅韻即時切換） -->
         <section class="hero-banner-wrap relative overflow-hidden rounded-[26px] border-[1.5px] border-[#E2D5BE] bg-[#FBF6EC] min-h-[256px] sm:h-[296px]">
-          <img src="./assets/img/storybook/hero-profile.jpg" alt="個人學習檔案書桌插畫" class="hero-banner-art absolute inset-0 w-full h-full object-cover object-right pointer-events-none" />
+          <img data-hero-page="profile" src="${getHeroBannerUrl("profile")}" alt="個人學習檔案書桌插畫" class="hero-banner-art absolute inset-0 w-full h-full object-cover object-right pointer-events-none" />
           <div class="hero-banner-scrim absolute inset-0 pointer-events-none" style="background: linear-gradient(90deg, rgba(251,246,236,0.96) 0%, rgba(251,246,236,0.89) 44%, rgba(251,246,236,0.16) 68%, rgba(251,246,236,0) 100%);"></div>
           <div class="relative z-10 h-full flex flex-col justify-center p-6 sm:px-9 sm:py-7 max-w-2xl">
             <div class="flex items-center gap-4">
@@ -547,6 +548,36 @@ export default {
                     <div class="min-w-0">
                       <div class="ui-control font-black text-indigoInk">${escapeHtml(st.label)}</div>
                       <div class="ui-caption text-mutedText mt-0.5">${escapeHtml(st.desc)}</div>
+                    </div>
+                  </label>
+                `;
+              }).join("")}
+            </div>
+          </div>
+
+          <div class="pt-4 border-t border-stone-100 space-y-2.5">
+            <div>
+              <h3 class="font-serif font-black ui-section-title text-indigoInk flex items-center gap-2">
+                <i class="fa-solid fa-palette text-jade"></i> 介面風格主題
+              </h3>
+              <p class="ui-desc text-mutedText mt-0.5">切換全站視覺與五大分頁主橫幅（也可隨時點右上角頭像選單一鍵切換）</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              ${THEME_CATALOG.filter((t) => t.enabled).map((t) => {
+                const isAct = t.id === (store?.getTheme?.() || getActiveThemeId());
+                return `
+                  <label class="p-theme-opt flex items-start gap-2.5 p-3 rounded-xl border-2 cursor-pointer transition ${
+                    isAct ? "border-emerald-700 bg-emerald-50/70" : "border-stone-200 bg-paper hover:border-stone-300"
+                  }">
+                    <input type="radio" name="p-ui-theme" value="${escapeHtml(t.id)}" ${isAct ? "checked" : ""} class="mt-1 accent-emerald-700" />
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="ui-control font-black text-indigoInk">${escapeHtml(t.name)}</span>
+                        <span class="flex items-center gap-1 shrink-0">
+                          ${(t.swatches || []).map((hex) => `<span class="w-3 h-3 rounded-full border border-black/10" style="background:${escapeHtml(hex)}"></span>`).join("")}
+                        </span>
+                      </div>
+                      <div class="ui-caption text-mutedText mt-0.5">${escapeHtml(t.desc)}</div>
                     </div>
                   </label>
                 `;
@@ -895,10 +926,12 @@ export default {
       const curSenKey = store?.getDefaultSentenceTier?.() || "low";
       const curSoundKey = SoundFX.getStyle();
       const curFont = (store?.getFontScale?.() || "standard") === "large" ? "大字護眼" : "標準字";
+      const curThemeId = store?.getTheme?.() || getActiveThemeId();
+      const themeLabel = THEME_CATALOG.find((t) => t.id === curThemeId)?.shortName || "繪本書院";
       const expLabel = EXP_SOURCES.find((s) => s.key === curExpKey)?.shortLabel || "淺白解釋";
       const senLabel = SENTENCE_TIERS.find((t) => t.key === curSenKey)?.label || "低年級例句";
       const sndLabel = SOUND_STYLES.find((st) => st.key === curSoundKey)?.shortLabel || "書院風";
-      prefsSummaryEl.textContent = `目前預設：${expLabel}｜${senLabel}｜${sndLabel}｜${curFont}（測驗中仍可機動切換）`;
+      prefsSummaryEl.textContent = `目前預設：${themeLabel}｜${expLabel}｜${senLabel}｜${sndLabel}｜${curFont}`;
     };
     const syncPrefsMasterPanel = () => {
       if (prefsBodyEl) prefsBodyEl.classList.toggle("hidden", !prefsPanelOpen);
@@ -1152,6 +1185,30 @@ export default {
       };
     }
 
+    // 介面風格主題切換（繪本書院／青瓷雅韻／粉櫻花語），與頂部頭像選單雙向同步
+    const syncThemeRadios = (themeId) => {
+      const targetVal = THEME_CATALOG.some((t) => t.id === themeId && t.enabled) ? themeId : "academy";
+      container.querySelectorAll(".p-theme-opt").forEach((lbl) => {
+        const inp = lbl.querySelector("input");
+        const checked = inp && inp.value === targetVal;
+        if (inp) inp.checked = checked;
+        lbl.classList.toggle("border-emerald-700", checked);
+        lbl.classList.toggle("bg-emerald-50/70", checked);
+        lbl.classList.toggle("border-stone-200", !checked);
+        lbl.classList.toggle("bg-paper", !checked);
+      });
+    };
+    container.querySelectorAll('input[name="p-ui-theme"]').forEach((radio) => {
+      radio.onchange = async () => {
+        const val = radio.value;
+        syncThemeRadios(val);
+        applyTheme(val, document);
+        await store?.setTheme?.(val);
+        syncPrefsSummary();
+        window.SoundFX?.playTap?.();
+      };
+    });
+
     // 全站字體大小切換（標準字／大字護眼），與頂部列按鈕雙向同步
     const syncFontRadios = (scale) => {
       const targetVal = scale === "large" ? "large" : "standard";
@@ -1176,8 +1233,9 @@ export default {
     });
     if (store?.subscribe) {
       this._unsubFont = store.subscribe((ev) => {
-        if (["fontScale:updated", "profile:synced", "user:switched"].includes(ev)) {
+        if (["fontScale:updated", "theme:updated", "profile:synced", "user:switched"].includes(ev)) {
           syncFontRadios(store.getFontScale?.() || "standard");
+          syncThemeRadios(store.getTheme?.() || getActiveThemeId());
           syncPrefsSummary();
         }
       });

@@ -9,6 +9,7 @@ import {
   loadWrongBook,
   openWrongBookModal
 } from "../../assets/js/wrongBook.js";
+import { getHeroBannerUrl } from "../../assets/js/themes.js";
 
 const LOBBY_SLOTS = [
   // 第一列（紅 → 橙 → 黃）：1 成語翻轉學習卡、2 核心釋義選擇、3 情境例句克漏字
@@ -114,9 +115,9 @@ export default {
 
     container.innerHTML = `
       <div class="space-y-6 animate-fade-in">
-        <!-- 統一高度繪本主橫幅（測驗大廳） -->
+        <!-- 統一高度主橫幅（測驗大廳；支援繪本書院／青瓷雅韻即時切換） -->
         <section class="hero-banner-wrap relative overflow-hidden rounded-[26px] border-[1.5px] border-[#E2D5BE] bg-[#FBF6EC] min-h-[256px] sm:h-[296px]">
-          <img src="./assets/img/storybook/hero-lobby.jpg" alt="成語測驗大廳書架插畫" class="hero-banner-art absolute inset-0 w-full h-full object-cover object-right pointer-events-none" />
+          <img data-hero-page="lobby" src="${getHeroBannerUrl("lobby")}" alt="成語測驗大廳書架插畫" class="hero-banner-art absolute inset-0 w-full h-full object-cover object-right pointer-events-none" />
           <div class="hero-banner-scrim absolute inset-0 pointer-events-none" style="background: linear-gradient(90deg, rgba(251,246,236,0.96) 0%, rgba(251,246,236,0.89) 44%, rgba(251,246,236,0.16) 68%, rgba(251,246,236,0) 100%);"></div>
           <div class="relative z-10 h-full flex flex-col justify-center p-6 sm:px-9 sm:py-7 max-w-2xl">
             <div class="flex items-center gap-2 mb-2.5">
