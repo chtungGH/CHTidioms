@@ -179,8 +179,9 @@ export async function resolveGroupsFeatureEnabled(db = getFirebaseDb()) {
       if (licSnap && licSnap.exists()) {
         const lic = licSnap.val() || {};
         const role = String(lic.groupRole || "").trim().toLowerCase();
-        isDbGroupAdmin = Boolean(lic.isGroupAdmin === true || role === "admin" || role === "teacher");
-        userPurchasedGroup = Boolean(
+        const explicitlyDisabled = lic.groupEnabled === false;
+        isDbGroupAdmin = !explicitlyDisabled && Boolean(lic.isGroupAdmin === true || role === "admin" || role === "teacher");
+        userPurchasedGroup = !explicitlyDisabled && Boolean(
           lic.groupEnabled === true ||
           lic.betaGroups === true ||
           isDbGroupAdmin
