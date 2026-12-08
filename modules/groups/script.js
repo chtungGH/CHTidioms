@@ -19,12 +19,19 @@ import { getHeroBannerUrl } from "../../assets/js/themes.js?v=20261208g";
 import {
   loadSharedIdiomBank,
   fetchIdiomDetailsOnDemand,
-  parseBulkIdiomText
+  parseBulkIdiomText,
+  loadIdiomMasteryState,
+  createBatchGroup,
+  addIdiomsBulkToActiveBatch,
+  saveMasteryConfig
 } from "../../assets/js/idiomMastery.js";
 import { printIdiomListA4 } from "../../assets/js/printSheet.js";
 import {
   CHEER_PRESETS,
   FEED_REACTION_PRESETS,
+  GROUP_LEVEL_OPTIONS,
+  getGroupLevelOptionLabel,
+  filterBankByGroupLevel,
   getTaipeiTodayKey,
   getTaipeiWeekKey,
   getTaipeiMonthKey,
@@ -53,13 +60,16 @@ import {
   claimWeeklyGoalReward,
   sendPeerCheer,
   claimPendingCheerPoints,
+  saveDailyChallengeConfig,
+  publishGroupLibraryPack,
+  deleteGroupLibraryPack,
   publishGroupQuiz,
   deleteGroupQuiz,
   submitGroupQuizResult,
   submitDailyChallengeResult,
   syncQuizStatsToGroup,
   updateMemberWishlist
-} from "../../assets/js/groupStore.js?v=20261208g4";
+} from "../../assets/js/groupStore.js?v=20261209a";
 import {
   MAX_DAILY_TRADES,
   MAX_DAILY_GIFTS,
@@ -82,7 +92,7 @@ const ACTIVE_GROUP_STORAGE_KEY = "chtidiom_active_group_id";
 const SUB_TABS = [
   { key: "overview", label: "總覽與播報", icon: "fa-bullhorn" },
   { key: "ranking", label: "排行榜與加油", icon: "fa-trophy" },
-  { key: "quizzes", label: "每日同卷與小考", icon: "fa-clipboard-check" },
+  { key: "quizzes", label: "同卷・任務與題庫", icon: "fa-clipboard-check" },
   { key: "wrong", label: "小組錯題榜", icon: "fa-book-medical" },
   { key: "trade", label: "卡牌互助中心", icon: "fa-gift" }
 ];
@@ -130,6 +140,8 @@ function renderFeedDescription(ev) {
       return `✨ ${name} 抽中了 <span class="px-1.5 py-0.5 rounded text-[11px] font-black ${rarityBadgeCls(p.rarity)}">${escapeHtml(p.rarity)}</span> 卡牌「<strong>${escapeHtml(p.cardName || "")}</strong>」！`;
     case "quiz_published":
       return `📘 老師／組長 ${name} 發布了新試題庫「<strong>${escapeHtml(p.title || "")}</strong>」（共 ${Number(p.count || 0)} 題）！`;
+    case "pack_shared":
+      return `📦 老師／組長 ${name} 發送了共享題庫「<strong>${escapeHtml(p.title || "")}</strong>」（共 ${Number(p.count || 0)} 則），快去一鍵匯入個人自訂題庫！`;
     case "quiz_done":
       return `🏆 ${name} 完成小組試題庫「<strong>${escapeHtml(p.title || "")}</strong>」，獲得 <strong class="text-cinnabar">${Number(p.score || 0)} 分</strong>！`;
     case "daily_done":
@@ -160,6 +172,7 @@ export default {
     let fullBank = [];
     let idiomMap = new Map();
     let cardsMeta = { ...FALLBACK_CARDS };
+    let myPersonalBatches = [];
 
     let myGroupIds = [];
     let groupMetaCache = {};
@@ -170,13 +183,20 @@ export default {
     let rankSort = "answered"; // "answered" | "points" | "accuracy"
     let showJoinCreatePanel = false;
     let showPublishQuizForm = false;
+    let showSharePackForm = false;
     let selectedQuizIdForInspect = null;
     let cheerTarget = null; // { uid, name }
     let prefillWantCardId = "";
     let draftQuizTitle = "";
     let draftQuizMode = "meaning";
+    let draftQuizLevel = "ALL";
+    let draftQuizRandCount = 10;
     let draftQuizDue = "";
     let draftQuizSelectedIds = [];
+    let draftPackTitle = "";
+    let draftPackNote = "";
+    let draftPackLevel = "ALL";
+    let draftPackSelectedIds = [];
 
     // 內建小組挑戰測驗狀態（每日同卷／小組試題庫／小組錯題特訓共用）
     let activeSession = null;
@@ -237,6 +257,53 @@ export default {
           if (Object.keys(norm).length > 0) cardsMeta = norm;
         }
       } catch {}
+
+      try {
+        const st = await loadIdiomMasteryState(getUid(), db);
+        myPersonalBatches = Array.isArray(st?.config?.batches) ? st.config.batches : [];
+      } catch {
+        myPersonalBatches = [];
+      }
+    };
+
+    /**
+     * 將小組共享題庫或老師任務一鍵匯入學員自己的「個人自訂題庫」
+     */
+    const importIdiomsToMyCustomLibrary = async (packTitle, idiomIds = []) => {
+      const uid = getUid();
+      const validIds = [...new Set((idiomIds || []).filter((id) => idiomMap.has(id)))].slice(0, 100);
+      if (validIds.length === 0) {
+        window.showToast?.("此題庫內沒有可匯入的成語資料", "warn");
+        return;
+      }
+      try {
+        const st = await loadIdiomMasteryState(uid, db);
+        let cfg = st.config;
+        const cleanName = String(packTitle || "小組共享題庫").trim().slice(0, 24);
+        let targetBatch = (cfg.batches || []).find((b) => b.name === cleanName);
+
+        if (!targetBatch) {
+          const created = createBatchGroup(cfg, { name: cleanName });
+          if (!created.ok) {
+            window.showToast?.("你的個人自訂題庫已達上限（10 組），請先至「個人資料 → 題庫設定」刪除 1 組後再匯入！", "warn");
+            return;
+          }
+          cfg = created.config;
+          targetBatch = created.batch;
+        }
+
+        const added = addIdiomsBulkToActiveBatch(fullBank, {}, cfg, validIds, targetBatch.id);
+        cfg = added.config;
+        await saveMasteryConfig(uid, db, cfg);
+        myPersonalBatches = cfg.batches || [];
+        window.SoundFX?.playVictory?.();
+        window.showToast?.(
+          `📥 已匯入「${cleanName}」（新增 ${added.addedIds.length} 則成語）到你的個人自訂題庫！現在去測驗大廳各單元就能直接選這組題庫練習囉！`,
+          "success"
+        );
+      } catch (err) {
+        window.showToast?.(err?.message || "匯入自訂題庫失敗", "error");
+      }
     };
 
     const refreshGroupList = async (preferredId = "") => {
@@ -1126,7 +1193,7 @@ export default {
       `;
     };
 
-    // ---------- 子頁籤 3：每日同卷與老師發布的小組試題庫 ----------
+    // ---------- 子頁籤 3：每日同卷、老師小考任務與共享題庫發送 ----------
     const renderQuizzesTab = () => {
       const uid = getUid();
       const today = getTaipeiTodayKey();
@@ -1138,21 +1205,48 @@ export default {
 
       const quizzes = Object.values(activeGroupData.quizzes || {})
         .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+      const sharedPacks = Object.values(activeGroupData.sharedPacks || {})
+        .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+
+      const dailyCfg = activeGroupData.meta?.dailyConfig || {
+        level: "ALL",
+        source: "system",
+        mode: "mixed",
+        count: 10
+      };
+      const dailyLevelLabel = getGroupLevelOptionLabel(dailyCfg.level || "ALL");
+      const dailyModeLabel = dailyCfg.mode === "cloze" ? "情境克漏字" : dailyCfg.mode === "meaning" ? "核心釋義" : "綜合題型";
+      const dailyCount = [5, 10, 15].includes(Number(dailyCfg.count)) ? Number(dailyCfg.count) : 10;
+      let dailySourceLabel = "全系統題庫";
+      if (String(dailyCfg.source || "").startsWith("quiz:")) {
+        const qid = String(dailyCfg.source).slice(5);
+        const qMatch = activeGroupData.quizzes?.[qid];
+        if (qMatch) dailySourceLabel = `小考：${qMatch.title}`;
+      } else if (String(dailyCfg.source || "").startsWith("pack:")) {
+        const pid = String(dailyCfg.source).slice(5);
+        const pMatch = activeGroupData.sharedPacks?.[pid];
+        if (pMatch) dailySourceLabel = `共享題庫：${pMatch.title}`;
+      }
+
+      const batchesWithItems = (myPersonalBatches || []).filter((b) => Array.isArray(b.ids) && b.ids.length > 0);
 
       return `
         <div class="space-y-5">
-          <!-- 上半：每日同卷挑戰（不計時、每日嚴格限考 1 次） -->
+          <!-- 第一區：每日同卷挑戰（不計時、每日嚴格限考 1 次、老師可設難度／題庫／題型／題數） -->
           <div class="academy-card p-5 sm:p-6 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-1.5">
                   <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-950 text-xs font-black">不計時・每日限考一次</span>
+                  <span class="px-2.5 py-0.5 rounded-full bg-white border border-stone-200 text-indigoInk text-xs font-black">${escapeHtml(dailySourceLabel)}</span>
+                  <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-black">${escapeHtml(dailyLevelLabel)}</span>
+                  <span class="px-2.5 py-0.5 rounded-full bg-stone-100 text-mutedText text-xs font-bold">${dailyModeLabel}・${dailyCount} 題</span>
                   <span class="text-xs font-mono font-bold text-mutedText">${escapeHtml(today)}</span>
                 </div>
-                <h2 class="font-serif font-black text-lg sm:text-xl text-indigoInk mt-1">
-                  ⚡ 今日全組每日同卷挑戰（10 題）
+                <h2 class="font-serif font-black text-lg sm:text-xl text-indigoInk mt-1.5">
+                  ⚡ 今日全組每日同卷挑戰（${dailyCount} 題）
                 </h2>
-                <p class="text-xs text-mutedText mt-0.5">今天全組抽到一模一樣的 10 則成語，靜心作答不計時，每人每日僅限挑戰一次！</p>
+                <p class="text-xs text-mutedText mt-0.5">今天全組抽到一模一樣的 ${dailyCount} 則成語，靜心作答不計時，每人每日僅限挑戰一次！</p>
               </div>
               <button type="button" id="grp-start-daily-btn" ${myDaily ? "disabled" : ""} class="px-5 py-2.5 rounded-xl text-sm font-black shrink-0 ${
                 myDaily
@@ -1162,6 +1256,51 @@ export default {
                 ${myDaily ? `✅ 今日已完成（${myDaily.correct}/${myDaily.total} 題）` : `<i class="fa-solid fa-bolt mr-1"></i>開始今日同卷`}
               </button>
             </div>
+
+            ${isLeader() ? `
+              <details class="rounded-2xl border border-stone-200 bg-[#FAF6EE] px-4 py-3 text-xs">
+                <summary class="font-black text-indigoInk cursor-pointer">⚙️ 老師／組長設定每日同卷（難度・題庫來源・題型・題數）</summary>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 mt-3">
+                  <label class="font-bold text-mutedText block">
+                    題庫來源
+                    <select id="grp-daily-cfg-source" class="mt-1 w-full px-2.5 py-1.5 rounded-xl border border-stone-300 bg-white font-bold text-indigoInk">
+                      <option value="system" ${dailyCfg.source === "system" ? "selected" : ""}>全系統題庫（依難度抽題）</option>
+                      ${sharedPacks.filter((p) => (p.idiomIds || []).length >= 4).map((p) => `
+                        <option value="pack:${escapeHtml(p.id)}" ${dailyCfg.source === `pack:${p.id}` ? "selected" : ""}>共享題庫：${escapeHtml(p.title)}（${(p.idiomIds || []).length}則）</option>
+                      `).join("")}
+                      ${quizzes.filter((q) => (q.idiomIds || []).length >= 4).map((q) => `
+                        <option value="quiz:${escapeHtml(q.id)}" ${dailyCfg.source === `quiz:${q.id}` ? "selected" : ""}>小考題庫：${escapeHtml(q.title)}（${(q.idiomIds || []).length}則）</option>
+                      `).join("")}
+                    </select>
+                  </label>
+                  <label class="font-bold text-mutedText block">
+                    難度範圍（全系統時生效）
+                    <select id="grp-daily-cfg-level" class="mt-1 w-full px-2.5 py-1.5 rounded-xl border border-stone-300 bg-white font-bold text-indigoInk">
+                      ${GROUP_LEVEL_OPTIONS.map((o) => `
+                        <option value="${o.key}" ${dailyCfg.level === o.key ? "selected" : ""}>${escapeHtml(o.label)}</option>
+                      `).join("")}
+                    </select>
+                  </label>
+                  <label class="font-bold text-mutedText block">
+                    出題題型
+                    <select id="grp-daily-cfg-mode" class="mt-1 w-full px-2.5 py-1.5 rounded-xl border border-stone-300 bg-white font-bold text-indigoInk">
+                      <option value="mixed" ${dailyCfg.mode === "mixed" ? "selected" : ""}>綜合題型（釋義＋克漏字）</option>
+                      <option value="meaning" ${dailyCfg.mode === "meaning" ? "selected" : ""}>核心釋義選擇</option>
+                      <option value="cloze" ${dailyCfg.mode === "cloze" ? "selected" : ""}>情境例句克漏字</option>
+                    </select>
+                  </label>
+                  <label class="font-bold text-mutedText block">
+                    每日題數
+                    <select id="grp-daily-cfg-count" class="mt-1 w-full px-2.5 py-1.5 rounded-xl border border-stone-300 bg-white font-bold text-indigoInk">
+                      ${[5, 10, 15].map((n) => `<option value="${n}" ${dailyCount === n ? "selected" : ""}>${n} 題</option>`).join("")}
+                    </select>
+                  </label>
+                </div>
+                <button type="button" id="grp-daily-cfg-save" class="mt-3 px-4 py-1.5 rounded-xl bg-indigoInk text-white text-xs font-black cursor-pointer">
+                  儲存每日同卷設定
+                </button>
+              </details>
+            ` : ""}
 
             ${dailyResults.length === 0 ? `
               <div class="rounded-xl bg-[#FAF6EE] border border-[#E5D9C4] p-4 text-xs font-bold text-mutedText text-center">
@@ -1187,26 +1326,31 @@ export default {
             `}
           </div>
 
-          <!-- 下半：老師／組長發布小組試題庫 -->
+          <!-- 第二區：老師／組長發布小組任務／小考（支援選難度、從自訂題庫帶入、批次貼上） -->
           <div class="academy-card p-5 sm:p-6 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 class="font-serif font-black text-lg sm:text-xl text-indigoInk flex items-center gap-2">
                   <i class="fa-solid fa-clipboard-list text-jade"></i> 小組試題庫／小考任務
                 </h2>
-                <p class="text-xs text-mutedText mt-0.5">由老師／組長挑選 4～30 則成語發布給全組挑戰，自動記錄完成名單與分數</p>
+                <p class="text-xs text-mutedText mt-0.5">老師可依難度抽題、帶入個人自訂題庫或批次貼上 4～30 則成語發布給全組挑戰</p>
               </div>
               ${isLeader() ? `
                 <button type="button" id="grp-toggle-publish-quiz" class="px-4 py-2 rounded-xl bg-jade hover:opacity-95 text-white text-xs sm:text-sm font-black btn-storybook cursor-pointer">
-                  <i class="fa-solid fa-plus mr-1"></i>${showPublishQuizForm ? "收合出題表單" : "發布小組試題庫"}
+                  <i class="fa-solid fa-plus mr-1"></i>${showPublishQuizForm ? "收合出題表單" : "發布小考任務"}
                 </button>
               ` : ""}
             </div>
 
             ${isLeader() && showPublishQuizForm ? `
-              <div class="rounded-2xl border-2 border-emerald-300 bg-emerald-50/45 p-4 sm:p-5 space-y-3 animate-fade-in">
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <input id="grp-qz-title" type="text" maxlength="32" value="${escapeHtml(draftQuizTitle)}" placeholder="試題庫名稱（例：第五課成語小考）" class="px-3 py-2 rounded-xl border border-stone-300 text-xs sm:text-sm font-bold bg-white" />
+              <div class="rounded-2xl border-2 border-emerald-300 bg-emerald-50/45 p-4 sm:p-5 space-y-3.5 animate-fade-in">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  <input id="grp-qz-title" type="text" maxlength="32" value="${escapeHtml(draftQuizTitle)}" placeholder="任務名稱（例：第五課成語小考）" class="px-3 py-2 rounded-xl border border-stone-300 text-xs sm:text-sm font-bold bg-white" />
+                  <select id="grp-qz-level" class="px-3 py-2 rounded-xl border border-stone-300 text-xs sm:text-sm font-bold bg-white text-indigoInk">
+                    ${GROUP_LEVEL_OPTIONS.map((o) => `
+                      <option value="${o.key}" ${draftQuizLevel === o.key ? "selected" : ""}>難度：${escapeHtml(o.label)}</option>
+                    `).join("")}
+                  </select>
                   <select id="grp-qz-mode" class="px-3 py-2 rounded-xl border border-stone-300 text-xs sm:text-sm font-bold bg-white text-indigoInk">
                     <option value="meaning" ${draftQuizMode === "meaning" ? "selected" : ""}>核心釋義選擇（看意思選成語）</option>
                     <option value="cloze" ${draftQuizMode === "cloze" ? "selected" : ""}>情境例句克漏字（看例句選成語）</option>
@@ -1215,18 +1359,34 @@ export default {
                   <input id="grp-qz-due" type="date" value="${escapeHtml(draftQuizDue)}" class="px-3 py-2 rounded-xl border border-stone-300 text-xs sm:text-sm font-bold bg-white text-indigoInk" />
                 </div>
 
+                <!-- 選題方式 1：依所選難度隨機抽題 或 帶入老師個人自訂題庫 -->
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                  <select id="grp-qz-rand-count" class="px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-black text-indigoInk">
+                    ${[5, 10, 15, 20].map((n) => `<option value="${n}" ${Number(draftQuizRandCount) === n ? "selected" : ""}>抽 ${n} 題</option>`).join("")}
+                  </select>
+                  <button type="button" id="grp-qz-random10-btn" class="px-3 py-1.5 rounded-lg bg-white hover:bg-amber-50 border border-stone-300 text-xs font-black text-indigoInk cursor-pointer">
+                    🎲 依上方難度隨機抽題
+                  </button>
+                  ${batchesWithItems.length > 0 ? `
+                    <select id="grp-qz-from-batch-sel" class="px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-bold text-indigoInk max-w-[180px]">
+                      ${batchesWithItems.map((b) => `<option value="${escapeHtml(b.id)}">我的題庫：${escapeHtml(b.name)}（${b.ids.length}則）</option>`).join("")}
+                    </select>
+                    <button type="button" id="grp-qz-from-batch-btn" class="px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-50 border border-emerald-300 text-xs font-black text-emerald-800 cursor-pointer">
+                      📂 帶入此自訂題庫
+                    </button>
+                  ` : ""}
+                </div>
+
+                <!-- 選題方式 2：批次貼上成語清單 -->
                 <div class="space-y-1.5">
-                  <label class="text-xs font-black text-indigoInk block">貼上成語清單（支援整段貼上自動抓取）或點選下方快速加入：</label>
+                  <label class="text-xs font-black text-indigoInk block">批次貼上成語清單（與個人自訂題庫「批次輸入」相同：支援換行、頓號或整段作業文字自動抓取）：</label>
                   <div class="flex gap-2">
-                    <textarea id="grp-qz-paste" rows="2" placeholder="貼上成語（可用換行、頓號或直接貼作業訊息）..." class="flex-1 px-3 py-2 rounded-xl border border-stone-300 text-xs font-bold bg-white"></textarea>
-                    <button type="button" id="grp-qz-parse-btn" class="px-3.5 py-2 rounded-xl bg-indigoInk text-white text-xs font-black cursor-pointer shrink-0">自動比對加入</button>
+                    <textarea id="grp-qz-paste" rows="2" placeholder="直接貼上成語清單（例：一刀兩斷、一五一十、畫龍點睛、狐假虎威）..." class="flex-1 px-3 py-2 rounded-xl border border-stone-300 text-xs font-bold bg-white"></textarea>
+                    <button type="button" id="grp-qz-parse-btn" class="px-3.5 py-2 rounded-xl bg-indigoInk text-white text-xs font-black cursor-pointer shrink-0">批次比對加入</button>
                   </div>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
-                  <button type="button" id="grp-qz-random10-btn" class="px-3 py-1.5 rounded-lg bg-white hover:bg-amber-50 border border-stone-300 text-xs font-black text-indigoInk cursor-pointer">
-                    🎲 隨機抽 10 題
-                  </button>
                   <span class="text-xs font-bold text-mutedText">目前入選：<strong class="text-emerald-800">${draftQuizSelectedIds.length}</strong> / 30 則（至少 4 則）</span>
                   ${draftQuizSelectedIds.length > 0 ? `<button type="button" id="grp-qz-clear-draft" class="text-xs font-bold text-rose-700 hover:underline cursor-pointer">清空重選</button>` : ""}
                 </div>
@@ -1246,14 +1406,14 @@ export default {
                 ` : ""}
 
                 <button type="button" id="grp-qz-publish-submit" class="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-black btn-storybook cursor-pointer">
-                  <i class="fa-solid fa-paper-plane mr-1"></i>確認發布給全組挑戰
+                  <i class="fa-solid fa-paper-plane mr-1"></i>確認發布小考任務給全組
                 </button>
               </div>
             ` : ""}
 
             ${quizzes.length === 0 ? `
               <div class="rounded-xl bg-[#FAF6EE] border border-[#E5D9C4] p-6 text-center text-xs sm:text-sm font-bold text-mutedText">
-                老師／組長尚未發布小組試題庫，可以先玩上方的「每日同卷挑戰」喔！
+                老師／組長尚未發布小組小考任務，可以先玩上方的「每日同卷挑戰」喔！
               </div>
             ` : `
               <div class="space-y-3">
@@ -1269,6 +1429,7 @@ export default {
                         <div class="space-y-1">
                           <div class="flex flex-wrap items-center gap-1.5">
                             <strong class="font-serif font-black text-base text-indigoInk">${escapeHtml(q.title)}</strong>
+                            ${q.levelLabel ? `<span class="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-900">${escapeHtml(q.levelLabel)}</span>` : ""}
                             <span class="px-2 py-0.5 rounded bg-white border border-stone-200 text-[11px] font-bold text-mutedText">${modeLabel}・${(q.idiomIds || []).length} 題</span>
                             ${q.dueDate ? `<span class="text-[11px] font-bold text-amber-800">截止：${escapeHtml(q.dueDate)}</span>` : ""}
                           </div>
@@ -1281,6 +1442,9 @@ export default {
                         <div class="flex flex-wrap items-center gap-2">
                           <button type="button" data-start-group-quiz="${escapeHtml(q.id)}" class="px-4 py-2 rounded-xl bg-cinnabar hover:bg-cinnabarHover text-white text-xs font-black btn-storybook cursor-pointer">
                             ${myRes ? "再次挑戰" : "開始挑戰"}
+                          </button>
+                          <button type="button" data-import-quiz-lib="${escapeHtml(q.id)}" class="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-black cursor-pointer" title="匯入到你的個人自訂題庫，在測驗大廳各單元皆可練習">
+                            📥 匯入自訂題庫
                           </button>
                           <button type="button" data-inspect-group-quiz="${escapeHtml(q.id)}" class="px-3 py-2 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-indigoInk text-xs font-black cursor-pointer">
                             ${inspecting ? "收合名單" : "作答名單"}
@@ -1311,6 +1475,119 @@ export default {
                     </div>
                   `;
                 }).join("")}
+              </div>
+            `}
+          </div>
+
+          <!-- 第三區：📦 老師發送共享題庫給全組（學生一鍵匯入自己的「個人自訂題庫」） -->
+          <div class="academy-card p-5 sm:p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="font-serif font-black text-lg sm:text-xl text-indigoInk flex items-center gap-2">
+                  <i class="fa-solid fa-box-open text-amber-600"></i> 老師發送的小組共享題庫
+                </h2>
+                <p class="text-xs text-mutedText mt-0.5">老師可把整理好的成語題庫（最多 100 則）一次發送給全組，組員點一下即可匯入「個人自訂題庫」到各單元練習！</p>
+              </div>
+              ${isLeader() ? `
+                <button type="button" id="grp-toggle-share-pack" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-black btn-storybook cursor-pointer">
+                  <i class="fa-solid fa-share-from-square mr-1"></i>${showSharePackForm ? "收合發送題庫" : "發送題庫給全組"}
+                </button>
+              ` : ""}
+            </div>
+
+            ${isLeader() && showSharePackForm ? `
+              <div class="rounded-2xl border-2 border-amber-300 bg-amber-50/50 p-4 sm:p-5 space-y-3 animate-fade-in">
+                ${batchesWithItems.length > 0 ? `
+                  <div class="rounded-xl bg-white border border-amber-200 p-3 flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-black text-indigoInk">⚡ 最快做法：直接把你已建好的「個人自訂題庫」發送給全組</span>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <select id="grp-pack-direct-batch-sel" class="px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-bold text-indigoInk">
+                        ${batchesWithItems.map((b) => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}（${b.ids.length} 則）</option>`).join("")}
+                      </select>
+                      <button type="button" id="grp-pack-direct-send-btn" class="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-black cursor-pointer">
+                        📦 直接發送這組題庫
+                      </button>
+                    </div>
+                  </div>
+                ` : ""}
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <input id="grp-pack-title" type="text" maxlength="24" value="${escapeHtml(draftPackTitle)}" placeholder="共享題庫名稱（例：期中考必考 30 則）" class="px-3 py-2 rounded-xl border border-stone-300 text-xs sm:text-sm font-bold bg-white" />
+                  <select id="grp-pack-level" class="px-3 py-2 rounded-xl border border-stone-300 text-xs sm:text-sm font-bold bg-white text-indigoInk">
+                    ${GROUP_LEVEL_OPTIONS.map((o) => `
+                      <option value="${o.key}" ${draftPackLevel === o.key ? "selected" : ""}>難度標籤：${escapeHtml(o.label)}</option>
+                    `).join("")}
+                  </select>
+                  <input id="grp-pack-note" type="text" maxlength="80" value="${escapeHtml(draftPackNote)}" placeholder="給同學的練習說明（選填）" class="px-3 py-2 rounded-xl border border-stone-300 text-xs font-bold bg-white" />
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" id="grp-pack-rand20-btn" class="px-3 py-1.5 rounded-lg bg-white hover:bg-amber-100 border border-stone-300 text-xs font-black text-indigoInk cursor-pointer">
+                    🎲 依難度隨機抽 20 則
+                  </button>
+                  <span class="text-xs font-bold text-mutedText">已選：<strong class="text-amber-900">${draftPackSelectedIds.length}</strong> / 100 則</span>
+                  ${draftPackSelectedIds.length > 0 ? `<button type="button" id="grp-pack-clear-btn" class="text-xs font-bold text-rose-700 hover:underline cursor-pointer">清空</button>` : ""}
+                </div>
+
+                <div class="flex gap-2">
+                  <textarea id="grp-pack-paste" rows="2" placeholder="批次貼上成語清單（最多 100 則，可用換行、頓號或整段貼上）..." class="flex-1 px-3 py-2 rounded-xl border border-stone-300 text-xs font-bold bg-white"></textarea>
+                  <button type="button" id="grp-pack-parse-btn" class="px-3.5 py-2 rounded-xl bg-indigoInk text-white text-xs font-black cursor-pointer shrink-0">批次比對加入</button>
+                </div>
+
+                ${draftPackSelectedIds.length > 0 ? `
+                  <div class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                    ${draftPackSelectedIds.map((idKey) => {
+                      const rec = idiomMap.get(idKey);
+                      return `
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-amber-300 text-[11px] font-black text-indigoInk">
+                          ${escapeHtml(rec?.Cidioms || idKey)}
+                          <button type="button" data-remove-pack-idiom="${escapeHtml(idKey)}" class="text-stone-400 hover:text-rose-600 cursor-pointer">×</button>
+                        </span>
+                      `;
+                    }).join("")}
+                  </div>
+                ` : ""}
+
+                <button type="button" id="grp-pack-submit-btn" class="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-black btn-storybook cursor-pointer">
+                  <i class="fa-solid fa-box-open mr-1"></i>確認發送共享題庫給全組
+                </button>
+              </div>
+            ` : ""}
+
+            ${sharedPacks.length === 0 ? `
+              <div class="rounded-xl bg-[#FAF6EE] border border-[#E5D9C4] p-5 text-center text-xs font-bold text-mutedText">
+                目前尚無老師發送的共享題庫（您也可以直接點上方小考任務旁的「📥 匯入自訂題庫」帶走練習）。
+              </div>
+            ` : `
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                ${sharedPacks.map((pk) => `
+                  <div class="rounded-2xl bg-[#FAF6EE] border border-[#E5D9C4] p-4 space-y-2.5 flex flex-col justify-between">
+                    <div class="space-y-1">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <strong class="font-serif font-black text-base text-indigoInk">📦 ${escapeHtml(pk.title)}</strong>
+                        <span class="px-2 py-0.5 rounded bg-white border border-stone-200 text-[11px] font-black text-amber-900">${(pk.idiomIds || []).length} 則成語</span>
+                      </div>
+                      <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-mutedText font-bold">
+                        <span class="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-900">${escapeHtml(pk.levelLabel || "全部難度")}</span>
+                        <span>發送者：${escapeHtml(pk.createdByName || pk.createdBy)}</span>
+                      </div>
+                      ${pk.note ? `<p class="text-xs text-mutedText">${escapeHtml(pk.note)}</p>` : ""}
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 pt-1">
+                      <button type="button" data-import-shared-pack="${escapeHtml(pk.id)}" class="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black btn-storybook cursor-pointer">
+                        📥 一鍵匯入我的自訂題庫
+                      </button>
+                      <button type="button" data-print-shared-pack="${escapeHtml(pk.id)}" class="py-2 px-3 rounded-xl bg-white hover:bg-amber-50 border border-stone-300 text-indigoInk text-xs font-black cursor-pointer" title="列印純成語 A4 清單">
+                        🖨️ A4 清單
+                      </button>
+                      ${isLeader() ? `
+                        <button type="button" data-delete-shared-pack="${escapeHtml(pk.id)}" class="py-2 px-2.5 rounded-xl bg-white hover:bg-rose-50 border border-stone-200 text-stone-400 hover:text-rose-700 text-xs cursor-pointer" title="刪除共享題庫">
+                          <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                      ` : ""}
+                    </div>
+                  </div>
+                `).join("")}
               </div>
             `}
           </div>
@@ -2113,7 +2390,21 @@ export default {
         };
       });
 
-      // 每日同卷與小組試題庫（不計時、每日嚴格限考 1 次）
+      // 每日同卷與小組試題庫（不計時、每日嚴格限考 1 次、依老師設定之難度／題庫／題型／題數）
+      container.querySelector("#grp-daily-cfg-save")?.addEventListener("click", async () => {
+        try {
+          await saveDailyChallengeConfig(activeGroupId, {
+            source: container.querySelector("#grp-daily-cfg-source")?.value || "system",
+            level: container.querySelector("#grp-daily-cfg-level")?.value || "ALL",
+            mode: container.querySelector("#grp-daily-cfg-mode")?.value || "mixed",
+            count: Number(container.querySelector("#grp-daily-cfg-count")?.value || 10)
+          }, db);
+          window.showToast?.("已更新全組每日同卷設定！", "success");
+        } catch (err) {
+          window.showToast?.(err?.message || "儲存設定失敗", "warn");
+        }
+      });
+
       container.querySelector("#grp-start-daily-btn")?.addEventListener("click", async () => {
         const today = getTaipeiTodayKey();
         const alreadyDone = Boolean(activeGroupData?.dailyChallenge?.[today]?.results?.[getUid()]);
@@ -2121,26 +2412,45 @@ export default {
           window.showToast?.("今天的每日同卷挑戰你已經完成囉！每人每日限考一次，明天再來衝榜！", "info");
           return;
         }
-        const picked = pickDailyChallengeIdioms(fullBank, activeGroupId, today, 10);
+        const dailyCfg = activeGroupData?.meta?.dailyConfig || { level: "ALL", source: "system", mode: "mixed", count: 10 };
+        let sourceIds = null;
+        if (String(dailyCfg.source || "").startsWith("quiz:")) {
+          sourceIds = activeGroupData?.quizzes?.[String(dailyCfg.source).slice(5)]?.idiomIds || null;
+        } else if (String(dailyCfg.source || "").startsWith("pack:")) {
+          sourceIds = activeGroupData?.sharedPacks?.[String(dailyCfg.source).slice(5)]?.idiomIds || null;
+        }
+        const picked = pickDailyChallengeIdioms(fullBank, activeGroupId, today, {
+          count: Number(dailyCfg.count || 10),
+          level: dailyCfg.level || "ALL",
+          sourceKey: dailyCfg.source || "system",
+          sourceIds
+        });
         await startGroupQuizSession({
           kind: "daily",
           title: `今日每日同卷（${today}）`,
-          mode: "mixed",
+          mode: dailyCfg.mode || "mixed",
           idiomIds: picked.map((x) => x._idKey),
           dateKey: today
         });
       });
+
       const snapshotDraftQuizFields = () => {
         const t = container.querySelector("#grp-qz-title");
+        const l = container.querySelector("#grp-qz-level");
         const m = container.querySelector("#grp-qz-mode");
         const d = container.querySelector("#grp-qz-due");
+        const rc = container.querySelector("#grp-qz-rand-count");
         if (t) draftQuizTitle = t.value;
+        if (l) draftQuizLevel = l.value;
         if (m) draftQuizMode = m.value;
         if (d) draftQuizDue = d.value;
+        if (rc) draftQuizRandCount = Number(rc.value || 10);
       };
       container.querySelector("#grp-qz-title")?.addEventListener("input", snapshotDraftQuizFields);
+      container.querySelector("#grp-qz-level")?.addEventListener("change", snapshotDraftQuizFields);
       container.querySelector("#grp-qz-mode")?.addEventListener("change", snapshotDraftQuizFields);
       container.querySelector("#grp-qz-due")?.addEventListener("change", snapshotDraftQuizFields);
+      container.querySelector("#grp-qz-rand-count")?.addEventListener("change", snapshotDraftQuizFields);
 
       container.querySelector("#grp-toggle-publish-quiz")?.addEventListener("click", () => {
         showPublishQuizForm = !showPublishQuizForm;
@@ -2156,15 +2466,32 @@ export default {
         });
         draftQuizSelectedIds = [...set];
         const msg = unmatchedEntries.length > 0
-          ? `已比對加入 ${matchedItems.length} 則成語（另有 ${unmatchedEntries.length} 筆未收錄）`
-          : `已成功比對加入 ${matchedItems.length} 則成語！`;
+          ? `已批次比對加入 ${matchedItems.length} 則成語（另有 ${unmatchedEntries.length} 筆未收錄）`
+          : `已成功批次比對加入 ${matchedItems.length} 則成語！`;
         window.showToast?.(msg, matchedItems.length > 0 ? "success" : "warn");
         renderPage();
       });
       container.querySelector("#grp-qz-random10-btn")?.addEventListener("click", () => {
         snapshotDraftQuizFields();
-        const pool = [...fullBank].sort(() => Math.random() - 0.5).slice(0, 10);
+        const levelPool = filterBankByGroupLevel(fullBank, draftQuizLevel);
+        const cnt = Math.max(4, Math.min(30, Number(draftQuizRandCount || 10)));
+        const pool = [...levelPool].sort(() => Math.random() - 0.5).slice(0, cnt);
         draftQuizSelectedIds = pool.map((x) => x._idKey).filter(Boolean);
+        window.showToast?.(`已從「${getGroupLevelOptionLabel(draftQuizLevel)}」隨機抽出 ${draftQuizSelectedIds.length} 題！`, "info");
+        renderPage();
+      });
+      container.querySelector("#grp-qz-from-batch-btn")?.addEventListener("click", () => {
+        snapshotDraftQuizFields();
+        const bid = container.querySelector("#grp-qz-from-batch-sel")?.value;
+        const batch = myPersonalBatches.find((b) => b.id === bid);
+        if (!batch || !Array.isArray(batch.ids) || batch.ids.length === 0) return;
+        const set = new Set(draftQuizSelectedIds);
+        batch.ids.forEach((id) => {
+          if (set.size < 30 && idiomMap.has(id)) set.add(id);
+        });
+        draftQuizSelectedIds = [...set];
+        if (!draftQuizTitle) draftQuizTitle = batch.name;
+        window.showToast?.(`已從自訂題庫「${batch.name}」帶入成語（目前共 ${draftQuizSelectedIds.length} 則）！`, "success");
         renderPage();
       });
       container.querySelector("#grp-qz-clear-draft")?.addEventListener("click", () => {
@@ -2185,20 +2512,158 @@ export default {
         try {
           await publishGroupQuiz(activeGroupId, {
             title: draftQuizTitle,
+            levelKey: draftQuizLevel,
             mode: draftQuizMode,
             dueDate: draftQuizDue,
             idiomIds: draftQuizSelectedIds
           }, db);
           draftQuizTitle = "";
           draftQuizMode = "meaning";
+          draftQuizLevel = "ALL";
           draftQuizDue = "";
           draftQuizSelectedIds = [];
           showPublishQuizForm = false;
-          window.showToast?.("小組試題庫已發布給全組挑戰！", "success");
+          window.showToast?.("小組小考任務已發布給全組挑戰！", "success");
           renderPage();
         } catch (err) {
           window.showToast?.(err?.message || "發布失敗", "warn");
         }
+      });
+      container.querySelectorAll("[data-import-quiz-lib]").forEach((btn) => {
+        btn.onclick = async () => {
+          const qid = btn.getAttribute("data-import-quiz-lib");
+          const qz = activeGroupData?.quizzes?.[qid];
+          if (!qz) return;
+          await importIdiomsToMyCustomLibrary(qz.title, qz.idiomIds || []);
+        };
+      });
+
+      // 📦 老師發送共享題庫給全組
+      const snapshotDraftPackFields = () => {
+        const t = container.querySelector("#grp-pack-title");
+        const l = container.querySelector("#grp-pack-level");
+        const n = container.querySelector("#grp-pack-note");
+        if (t) draftPackTitle = t.value;
+        if (l) draftPackLevel = l.value;
+        if (n) draftPackNote = n.value;
+      };
+      container.querySelector("#grp-pack-title")?.addEventListener("input", snapshotDraftPackFields);
+      container.querySelector("#grp-pack-level")?.addEventListener("change", snapshotDraftPackFields);
+      container.querySelector("#grp-pack-note")?.addEventListener("input", snapshotDraftPackFields);
+
+      container.querySelector("#grp-toggle-share-pack")?.addEventListener("click", () => {
+        showSharePackForm = !showSharePackForm;
+        renderPage();
+      });
+      container.querySelector("#grp-pack-direct-send-btn")?.addEventListener("click", async () => {
+        const bid = container.querySelector("#grp-pack-direct-batch-sel")?.value;
+        const batch = myPersonalBatches.find((b) => b.id === bid);
+        if (!batch || !Array.isArray(batch.ids) || batch.ids.length === 0) return;
+        try {
+          await publishGroupLibraryPack(activeGroupId, {
+            title: batch.name,
+            levelKey: "ALL",
+            idiomIds: batch.ids,
+            note: "由老師自訂題庫直接發送給全組練習"
+          }, db);
+          showSharePackForm = false;
+          window.showToast?.(`📦 已將「${batch.name}」（${batch.ids.length} 則）發送給全組！`, "success");
+          renderPage();
+        } catch (err) {
+          window.showToast?.(err?.message || "發送失敗", "warn");
+        }
+      });
+      container.querySelector("#grp-pack-rand20-btn")?.addEventListener("click", () => {
+        snapshotDraftPackFields();
+        const levelPool = filterBankByGroupLevel(fullBank, draftPackLevel);
+        const pool = [...levelPool].sort(() => Math.random() - 0.5).slice(0, 20);
+        draftPackSelectedIds = pool.map((x) => x._idKey).filter(Boolean);
+        window.showToast?.(`已從「${getGroupLevelOptionLabel(draftPackLevel)}」隨機抽出 ${draftPackSelectedIds.length} 則成語！`, "info");
+        renderPage();
+      });
+      container.querySelector("#grp-pack-parse-btn")?.addEventListener("click", () => {
+        snapshotDraftPackFields();
+        const raw = container.querySelector("#grp-pack-paste")?.value || "";
+        const { matchedItems, unmatchedEntries } = parseBulkIdiomText(fullBank, raw);
+        const set = new Set(draftPackSelectedIds);
+        matchedItems.forEach((it) => {
+          if (set.size < 100 && it._idKey) set.add(it._idKey);
+        });
+        draftPackSelectedIds = [...set];
+        const msg = unmatchedEntries.length > 0
+          ? `已批次比對加入 ${matchedItems.length} 則（另有 ${unmatchedEntries.length} 筆未收錄）`
+          : `已批次比對加入 ${matchedItems.length} 則成語！`;
+        window.showToast?.(msg, matchedItems.length > 0 ? "success" : "warn");
+        renderPage();
+      });
+      container.querySelector("#grp-pack-clear-btn")?.addEventListener("click", () => {
+        snapshotDraftPackFields();
+        draftPackSelectedIds = [];
+        renderPage();
+      });
+      container.querySelectorAll("[data-remove-pack-idiom]").forEach((btn) => {
+        btn.onclick = () => {
+          snapshotDraftPackFields();
+          const k = btn.getAttribute("data-remove-pack-idiom");
+          draftPackSelectedIds = draftPackSelectedIds.filter((x) => x !== k);
+          renderPage();
+        };
+      });
+      container.querySelector("#grp-pack-submit-btn")?.addEventListener("click", async () => {
+        snapshotDraftPackFields();
+        try {
+          await publishGroupLibraryPack(activeGroupId, {
+            title: draftPackTitle,
+            levelKey: draftPackLevel,
+            idiomIds: draftPackSelectedIds,
+            note: draftPackNote
+          }, db);
+          draftPackTitle = "";
+          draftPackNote = "";
+          draftPackLevel = "ALL";
+          draftPackSelectedIds = [];
+          showSharePackForm = false;
+          window.showToast?.("📦 共享題庫已發送給全組！組員現在可一鍵匯入個人自訂題庫！", "success");
+          renderPage();
+        } catch (err) {
+          window.showToast?.(err?.message || "發送共享題庫失敗", "warn");
+        }
+      });
+      container.querySelectorAll("[data-import-shared-pack]").forEach((btn) => {
+        btn.onclick = async () => {
+          const pid = btn.getAttribute("data-import-shared-pack");
+          const pk = activeGroupData?.sharedPacks?.[pid];
+          if (!pk) return;
+          await importIdiomsToMyCustomLibrary(pk.title, pk.idiomIds || []);
+        };
+      });
+      container.querySelectorAll("[data-print-shared-pack]").forEach((btn) => {
+        btn.onclick = () => {
+          const pid = btn.getAttribute("data-print-shared-pack");
+          const pk = activeGroupData?.sharedPacks?.[pid];
+          if (!pk) return;
+          const items = (pk.idiomIds || [])
+            .map((id) => idiomMap.get(id))
+            .filter(Boolean)
+            .map((rec) => ({
+              idiom: rec.Cidioms,
+              levelLabel: getLevelMeta(rec.Level).label,
+              statusText: ""
+            }));
+          printIdiomListA4({
+            title: `${pk.title}・小組共享成語清單`,
+            subtitle: "純成語檢核清單（不含解釋與例句）",
+            userId: getProfile().name || getUid(),
+            items
+          });
+        };
+      });
+      container.querySelectorAll("[data-delete-shared-pack]").forEach((btn) => {
+        btn.onclick = async () => {
+          if (!window.confirm("確定要刪除此份共享題庫嗎？")) return;
+          await deleteGroupLibraryPack(activeGroupId, btn.getAttribute("data-delete-shared-pack"), db);
+          window.showToast?.("已刪除共享題庫", "info");
+        };
       });
       container.querySelectorAll("[data-start-group-quiz]").forEach((btn) => {
         btn.onclick = async () => {

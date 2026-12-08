@@ -13,7 +13,7 @@ import {
   getActiveGroupIdForCurrentUser,
   loadGroupSnapshot,
   updateMemberWishlist
-} from "../../assets/js/groupStore.js?v=20261208g4";
+} from "../../assets/js/groupStore.js?v=20261209a";
 import {
   ANY_SAME_RARITY_ID,
   sendDirectCardGift,

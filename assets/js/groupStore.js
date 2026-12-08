@@ -88,17 +88,58 @@ export function createSeededRng(seedStr) {
   };
 }
 
-export function pickDailyChallengeIdioms(bank = [], groupId = "", dateKey = getTaipeiTodayKey(), count = 10) {
+export const GROUP_LEVEL_OPTIONS = [
+  { key: "ALL", label: "全部混合 (Lv1~Lv4)", levels: ["Lv1", "Lv2", "Lv3", "Lv4"] },
+  { key: "Lv1", label: "初級 (Lv1)", levels: ["Lv1"] },
+  { key: "Lv2", label: "中級 (Lv2)", levels: ["Lv2"] },
+  { key: "Lv3", label: "中高級 (Lv3)", levels: ["Lv3"] },
+  { key: "Lv4", label: "高級 (Lv4)", levels: ["Lv4"] },
+  { key: "Lv1_Lv2", label: "國小基礎 (初＋中級)", levels: ["Lv1", "Lv2"] },
+  { key: "Lv3_Lv4", label: "進階會考 (中高＋高級)", levels: ["Lv3", "Lv4"] }
+];
+
+export function getGroupLevelOptionLabel(levelKey = "ALL") {
+  return GROUP_LEVEL_OPTIONS.find((o) => o.key === levelKey)?.label || "全部混合 (Lv1~Lv4)";
+}
+
+export function filterBankByGroupLevel(bank = [], levelKey = "ALL") {
   const list = Array.isArray(bank) ? bank.filter((it) => it && (it._idKey || it.ID) && it.Cidioms) : [];
-  if (list.length === 0) return [];
-  const sorted = [...list].sort((a, b) => String(a._idKey || a.ID).localeCompare(String(b._idKey || b.ID)));
-  const rng = createSeededRng(`CHT_DAILY::${groupId}::${dateKey}`);
+  const opt = GROUP_LEVEL_OPTIONS.find((o) => o.key === levelKey);
+  if (!opt || opt.key === "ALL") return list;
+  const set = new Set(opt.levels);
+  const filtered = list.filter((it) => set.has(String(it.Level || "Lv1").trim()));
+  return filtered.length >= 4 ? filtered : list;
+}
+
+export function pickDailyChallengeIdioms(bank = [], groupId = "", dateKey = getTaipeiTodayKey(), countOrOpts = 10) {
+  const opts = typeof countOrOpts === "number"
+    ? { count: countOrOpts, level: "ALL", sourceKey: "system", sourceIds: null }
+    : {
+        count: Number(countOrOpts?.count || 10),
+        level: String(countOrOpts?.level || "ALL"),
+        sourceKey: String(countOrOpts?.sourceKey || "system"),
+        sourceIds: Array.isArray(countOrOpts?.sourceIds) ? countOrOpts.sourceIds : null
+      };
+
+  const safeCount = Math.max(4, Math.min(20, Math.round(opts.count || 10)));
+  let pool = Array.isArray(bank) ? bank.filter((it) => it && (it._idKey || it.ID) && it.Cidioms) : [];
+  if (opts.sourceIds && opts.sourceIds.length >= 4) {
+    const idSet = new Set(opts.sourceIds);
+    const matched = pool.filter((it) => idSet.has(it._idKey));
+    if (matched.length >= 4) pool = matched;
+  } else {
+    pool = filterBankByGroupLevel(pool, opts.level);
+  }
+  if (pool.length === 0) return [];
+
+  const sorted = [...pool].sort((a, b) => String(a._idKey || a.ID).localeCompare(String(b._idKey || b.ID)));
+  const rng = createSeededRng(`CHT_DAILY::${groupId}::${dateKey}::${opts.sourceKey}::${opts.level}::${safeCount}`);
   const arr = [...sorted];
   for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     [arr[i], arr[j]] = [arr[j], arr[i]];
   }
-  return arr.slice(0, Math.min(count, arr.length));
+  return arr.slice(0, Math.min(safeCount, arr.length));
 }
 
 // ==================== 雙層隱形開關（Feature Flag） ====================
@@ -1242,16 +1283,131 @@ export async function claimPendingCheerPoints(groupId, db = getFirebaseDb()) {
   }
 }
 
+// ==================== 老師／組長設定每日同卷範圍（難度／題庫／題型／題數） ====================
+export async function saveDailyChallengeConfig(groupId, {
+  level = "ALL",
+  source = "system",
+  mode = "mixed",
+  count = 10
+} = {}, db = getFirebaseDb()) {
+  const actor = getCurrentActorIdentity();
+  const safeLevel = GROUP_LEVEL_OPTIONS.some((o) => o.key === level) ? level : "ALL";
+  const safeMode = ["mixed", "meaning", "cloze"].includes(mode) ? mode : "mixed";
+  const safeCount = [5, 10, 15].includes(Number(count)) ? Number(count) : 10;
+  const safeSource = String(source || "system").trim() || "system";
+
+  const cfg = {
+    level: safeLevel,
+    source: safeSource,
+    mode: safeMode,
+    count: safeCount,
+    updatedAt: Date.now()
+  };
+
+  if (shouldUseSandbox(actor.uid) || !db) {
+    const sb = readSandboxRoot();
+    const grp = sb.groups[groupId];
+    if (!isActorManagerOfGroup(grp, actor.uid)) throw new Error("僅老師／組長可設定每日同卷條件");
+    grp.meta = grp.meta || {};
+    grp.meta.dailyConfig = cfg;
+    writeSandboxRoot(sb);
+    notifySandboxChanged();
+    return cfg;
+  }
+
+  const grp = await loadGroupSnapshot(groupId, db);
+  if (!isActorManagerOfGroup(grp, actor.uid)) throw new Error("僅老師／組長可設定每日同卷條件");
+  await db.ref(`groups/${groupId}/meta/dailyConfig`).set(cfg);
+  return cfg;
+}
+
+// ==================== 老師／組長發送共享題庫給全組（學生可一鍵匯入自訂題庫） ====================
+export async function publishGroupLibraryPack(groupId, {
+  title = "",
+  levelKey = "ALL",
+  idiomIds = [],
+  note = ""
+} = {}, db = getFirebaseDb()) {
+  const actor = getCurrentActorIdentity();
+  const cleanTitle = String(title || "").trim().slice(0, 24);
+  const cleanNote = String(note || "").trim().slice(0, 80);
+  const safeLevel = GROUP_LEVEL_OPTIONS.some((o) => o.key === levelKey) ? levelKey : "ALL";
+  const uniqueIds = [...new Set((idiomIds || []).map((x) => String(x || "").trim()).filter(Boolean))].slice(0, 100);
+
+  if (!cleanTitle) throw new Error("請輸入要發送的題庫名稱（最多 24 字）");
+  if (uniqueIds.length < 1) throw new Error("請至少挑選 1 則成語再發送給全組喔！");
+
+  const packId = generateId("pk");
+  const packObj = {
+    id: packId,
+    title: cleanTitle,
+    levelKey: safeLevel,
+    levelLabel: getGroupLevelOptionLabel(safeLevel),
+    note: cleanNote,
+    idiomIds: uniqueIds,
+    createdBy: actor.uid,
+    createdByName: actor.name,
+    createdAt: Date.now()
+  };
+
+  if (shouldUseSandbox(actor.uid) || !db) {
+    const sb = readSandboxRoot();
+    const grp = sb.groups[groupId];
+    if (!isActorManagerOfGroup(grp, actor.uid)) throw new Error("僅老師／組長可發送共享題庫");
+    grp.sharedPacks = grp.sharedPacks || {};
+    grp.sharedPacks[packId] = packObj;
+    appendFeedLocal(grp, {
+      type: "pack_shared",
+      actorUid: actor.uid,
+      actorName: actor.name,
+      payload: { title: cleanTitle, count: uniqueIds.length }
+    });
+    writeSandboxRoot(sb);
+    notifySandboxChanged();
+    return packObj;
+  }
+
+  const grp = await loadGroupSnapshot(groupId, db);
+  if (!isActorManagerOfGroup(grp, actor.uid)) throw new Error("僅老師／組長可發送共享題庫");
+  await db.ref(`groups/${groupId}/sharedPacks/${packId}`).set(packObj);
+  await pushGroupFeed(groupId, {
+    type: "pack_shared",
+    actorUid: actor.uid,
+    actorName: actor.name,
+    payload: { title: cleanTitle, count: uniqueIds.length }
+  }, db);
+  return packObj;
+}
+
+export async function deleteGroupLibraryPack(groupId, packId, db = getFirebaseDb()) {
+  const actor = getCurrentActorIdentity();
+  if (!groupId || !packId) return;
+  if (shouldUseSandbox(actor.uid) || !db) {
+    const sb = readSandboxRoot();
+    const grp = sb.groups[groupId];
+    if (!isActorManagerOfGroup(grp, actor.uid)) return;
+    delete grp.sharedPacks?.[packId];
+    writeSandboxRoot(sb);
+    notifySandboxChanged();
+    return;
+  }
+  const grp = await loadGroupSnapshot(groupId, db);
+  if (!isActorManagerOfGroup(grp, actor.uid)) return;
+  await db.ref(`groups/${groupId}/sharedPacks/${packId}`).remove();
+}
+
 // ==================== 老師／組長發布小組試題庫 ====================
 export async function publishGroupQuiz(groupId, {
   title = "",
   mode = "meaning",
+  levelKey = "ALL",
   idiomIds = [],
   dueDate = ""
 } = {}, db = getFirebaseDb()) {
   const actor = getCurrentActorIdentity();
   const cleanTitle = String(title || "").trim().slice(0, 32);
   const safeMode = ["meaning", "cloze", "mixed"].includes(mode) ? mode : "meaning";
+  const safeLevel = GROUP_LEVEL_OPTIONS.some((o) => o.key === levelKey) ? levelKey : "ALL";
   const uniqueIds = [...new Set((idiomIds || []).map((x) => String(x || "").trim()).filter(Boolean))].slice(0, 30);
 
   if (!cleanTitle) throw new Error("請輸入小考／試題庫標題");
@@ -1262,6 +1418,8 @@ export async function publishGroupQuiz(groupId, {
     id: quizId,
     title: cleanTitle,
     mode: safeMode,
+    levelKey: safeLevel,
+    levelLabel: getGroupLevelOptionLabel(safeLevel),
     idiomIds: uniqueIds,
     dueDate: String(dueDate || "").trim(),
     createdBy: actor.uid,

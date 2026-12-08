@@ -9,7 +9,7 @@ import {
   resolveGroupsFeatureEnabled,
   getCachedGroupsFeatureState,
   setSandboxPreviewRole
-} from "./groupStore.js?v=20261208g4";
+} from "./groupStore.js?v=20261209a";
 
 export const MODULES = [
   // 主導覽分頁（桌機頂部 + 手機底部固定）
