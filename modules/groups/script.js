@@ -42,7 +42,9 @@ import {
   getSandboxPreviewRole,
   setSandboxPreviewRole,
   getCachedGroupsFeatureState,
+  canUserCreateGroup,
   canUserManageGroups,
+  getMaxGroupsForCurrentUser,
   autoJoinDefaultInviteIfNeeded,
   seedDemoSandboxTeammates,
   loadUserGroupIds,
@@ -69,7 +71,7 @@ import {
   submitDailyChallengeResult,
   syncQuizStatsToGroup,
   updateMemberWishlist
-} from "../../assets/js/groupStore.js?v=20261209a";
+} from "../../assets/js/groupStore.js?v=20261209b";
 import {
   MAX_DAILY_TRADES,
   MAX_DAILY_GIFTS,
@@ -203,8 +205,9 @@ export default {
 
     const getUid = () => String(store?.getState?.()?.userId || "50TEST").trim().toUpperCase();
     const getProfile = () => store?.getState?.()?.profile || {};
-    const canCreateOrManage = () => Boolean(canUserManageGroups());
-    const isLeader = () => Boolean(canCreateOrManage() && activeGroupData);
+    const canCreateNewGroup = () => Boolean(canUserCreateGroup());
+    const canManageGroup = () => Boolean(canUserManageGroups());
+    const isLeader = () => Boolean(canManageGroup() && activeGroupData);
 
     const clearGroupSubscription = () => {
       if (typeof this._unsubGroup === "function") {
@@ -585,9 +588,9 @@ export default {
                   </button>
                 `;
               }).join("") : ""}
-              ${myGroupIds.length < 3 ? `
+              ${myGroupIds.length < getMaxGroupsForCurrentUser() ? `
                 <button type="button" id="grp-toggle-join-create" class="px-3 py-1.5 rounded-xl text-xs font-black bg-cinnabar hover:bg-cinnabarHover text-white shadow-sm btn-storybook cursor-pointer">
-                  <i class="fa-solid fa-plus mr-1"></i>${canCreateOrManage() ? (myGroupIds.length > 0 ? "加入／新建小組" : "建立或加入小組") : "輸入邀請碼加入小組"}
+                  <i class="fa-solid fa-plus mr-1"></i>${canCreateNewGroup() ? (myGroupIds.length > 0 ? "加入／新建小組" : "建立或加入小組") : "輸入邀請碼加入小組"}
                 </button>
               ` : ""}
             </div>
@@ -630,7 +633,10 @@ export default {
               <span class="text-[11px] font-black text-amber-900">預覽身分：</span>
               <button type="button" data-sandbox-role="admin" class="px-2.5 py-1 rounded-lg border text-[11px] font-black cursor-pointer ${
                 previewRole === "admin" ? "bg-indigoInk text-white border-indigoInk" : "bg-white text-indigoInk border-amber-300"
-              }">👑 管理者／老師</button>
+              }">👑 管理者</button>
+              <button type="button" data-sandbox-role="teacher" class="px-2.5 py-1 rounded-lg border text-[11px] font-black cursor-pointer ${
+                previewRole === "teacher" ? "bg-indigoInk text-white border-indigoInk" : "bg-white text-indigoInk border-amber-300"
+              }">👩‍🏫 老師</button>
               <button type="button" data-sandbox-role="student" class="px-2.5 py-1 rounded-lg border text-[11px] font-black cursor-pointer ${
                 previewRole === "student" ? "bg-indigoInk text-white border-indigoInk" : "bg-white text-indigoInk border-amber-300"
               }">🎒 已購學生</button>
@@ -651,7 +657,7 @@ export default {
     };
 
     const renderJoinCreatePanel = () => {
-      const allowCreate = canCreateOrManage();
+      const allowCreate = canCreateNewGroup();
       return `
       <div class="grid grid-cols-1 ${allowCreate ? "md:grid-cols-2" : "max-w-xl mx-auto"} gap-5 animate-fade-in">
         <!-- 加入小組 -->
@@ -2147,7 +2153,12 @@ export default {
             window.location.hash = "home";
             return;
           }
-          window.showToast?.(`已切換預覽視角：${nextRole === "student" ? "🎒 已購學生（無建組與發布按鈕）" : "👑 管理者／老師（完整管理權限）"}`, "info");
+          const roleToast = nextRole === "student"
+            ? "🎒 已購學生（限加 1 群、無建組與管理按鈕）"
+            : nextRole === "teacher"
+              ? "👩‍🏫 老師（不可開新群、可管理所屬小組與出題）"
+              : "👑 管理者（可建立新群＋完整管理權限）";
+          window.showToast?.(`已切換預覽視角：${roleToast}`, "info");
           renderPage();
         };
       });

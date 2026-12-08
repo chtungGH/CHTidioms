@@ -9,7 +9,8 @@ const LOCAL_BETA_KEY = "chtidiom_beta_groups";
 const LOCAL_SANDBOX_KEY = "chtidiom_groups_local_sandbox_v1";
 const LOCAL_USER_GROUPS_PREFIX = "chtidiom_user_groups_";
 const MAX_GROUP_MEMBERS = 30;
-const MAX_GROUPS_PER_USER = 3;
+const MAX_GROUPS_STUDENT = 1;
+const MAX_GROUPS_MANAGER = 20;
 const MAX_FEED_ITEMS = 40;
 const MAX_DAILY_CHEERS_SENT = 3;
 const CHEER_SENDER_PTS = 2;
@@ -176,7 +177,7 @@ const ACTIVE_GROUP_KEY = "chtidiom_active_group_id";
 export function getSandboxPreviewRole() {
   try {
     const v = localStorage.getItem(SANDBOX_ROLE_KEY);
-    if (v === "student" || v === "locked") return v;
+    if (v === "teacher" || v === "student" || v === "locked") return v;
     return "admin";
   } catch {
     return "admin";
@@ -184,7 +185,7 @@ export function getSandboxPreviewRole() {
 }
 
 export function setSandboxPreviewRole(role = "admin") {
-  const safe = ["admin", "student", "locked"].includes(role) ? role : "admin";
+  const safe = ["admin", "teacher", "student", "locked"].includes(role) ? role : "admin";
   try {
     localStorage.setItem(SANDBOX_ROLE_KEY, safe);
   } catch {}
@@ -193,9 +194,8 @@ export function setSandboxPreviewRole(role = "admin") {
 
 /**
  * 評估「共學小組」入口狀態（未購買者顯示為灰色鎖定狀態吸引升級；已購買者才可啟用）：
- * - showNavTeaser：是否在導覽列顯示（預設為 true；僅全站緊急止血 `groupsEnabled === false` 時整顆隱藏）
- * - enabled：是否已啟用可使用（正式環境須於 Firebase `licenses/{uid}` 設 `groupEnabled: true` 或 `groupRole: "admin"|"teacher"`；未開通則呈現「灰色鎖定」不可使用）
- * - 本機 127.0.0.1 / ?beta=groups 可透過預覽開關自由切換「管理者／已購學生／未購灰顯」三種狀態
+ * - 1A 規則：僅「管理者 (admin)」可建立新小組；「老師 (teacher)」可管理所屬小組但不能自建新群；「學生」純參與
+ * - 2A 規則：一般學生最多 1 群（換群須先退出原群）；管理者／老師最多 20 群（方便帶多班）
  */
 export async function resolveGroupsFeatureEnabled(db = getFirebaseDb()) {
   syncBetaQueryParam();
@@ -206,6 +206,8 @@ export async function resolveGroupsFeatureEnabled(db = getFirebaseDb()) {
 
   let globalFlag = null;
   let userPurchasedGroup = false;
+  let dbGroupRole = "student";
+  let isDbStrictAdmin = false;
   let isDbGroupAdmin = false;
   let defaultInviteCode = "";
 
@@ -222,7 +224,13 @@ export async function resolveGroupsFeatureEnabled(db = getFirebaseDb()) {
         const lic = licSnap.val() || {};
         const role = String(lic.groupRole || "").trim().toLowerCase();
         const explicitlyDisabled = lic.groupEnabled === false;
-        isDbGroupAdmin = !explicitlyDisabled && Boolean(lic.isGroupAdmin === true || role === "admin" || role === "teacher");
+        if (!explicitlyDisabled) {
+          if (role === "admin") dbGroupRole = "admin";
+          else if (role === "teacher") dbGroupRole = "teacher";
+          else dbGroupRole = "student";
+        }
+        isDbStrictAdmin = !explicitlyDisabled && dbGroupRole === "admin";
+        isDbGroupAdmin = !explicitlyDisabled && Boolean(lic.isGroupAdmin === true || dbGroupRole === "admin" || dbGroupRole === "teacher");
         userPurchasedGroup = !explicitlyDisabled && Boolean(
           lic.groupEnabled === true ||
           lic.betaGroups === true ||
@@ -254,6 +262,8 @@ export async function resolveGroupsFeatureEnabled(db = getFirebaseDb()) {
     locked: showNavTeaser && !enabled,
     globalFlag,
     userPurchasedGroup,
+    dbGroupRole,
+    isDbStrictAdmin,
     isDbGroupAdmin,
     defaultInviteCode,
     localOptIn,
@@ -274,6 +284,8 @@ export function getCachedGroupsFeatureState() {
     locked: !enabled,
     globalFlag: null,
     userPurchasedGroup: false,
+    dbGroupRole: "student",
+    isDbStrictAdmin: false,
     isDbGroupAdmin: false,
     defaultInviteCode: "",
     localOptIn,
@@ -282,17 +294,43 @@ export function getCachedGroupsFeatureState() {
 }
 
 /**
- * 判斷目前使用者是否具備「建立小組／老師管理發布權限」：
- * - 正式環境嚴格由資料庫 `licenses/{uid}/groupRole`（"admin"|"teacher"）或 `isGroupAdmin: true` 決定
- * - 本機模擬沙盒模式（方式 B）下可透過角色預覽開關切換「管理者／學生」方便測試
+ * 1A：判斷目前使用者是否具備「建立新小組」權限（僅管理者 admin 可開新群）
  */
-export function canUserManageGroups() {
+export function canUserCreateGroup() {
   const st = getCachedGroupsFeatureState();
-  if (st.isDbGroupAdmin) return true;
+  if (st.userPurchasedGroup && !usingLocalSandbox) {
+    return Boolean(st.isDbStrictAdmin);
+  }
+  if (st.isDbStrictAdmin) return true;
   if (usingLocalSandbox || isLocalDevHost()) {
     return getSandboxPreviewRole() === "admin";
   }
   return false;
+}
+
+/**
+ * 判斷目前使用者是否具備「組內管理權限（發公告、設每日同卷、出小考、發共享題庫、匯出報表）」：
+ * - 正式帳號依資料庫 `groupRole`（"admin" | "teacher"）決定
+ * - 本機模擬沙盒模式可由預覽身分切換「管理者／老師／學生」
+ */
+export function canUserManageGroups() {
+  const st = getCachedGroupsFeatureState();
+  if (st.userPurchasedGroup && !usingLocalSandbox) {
+    return Boolean(st.isDbGroupAdmin);
+  }
+  if (st.isDbGroupAdmin) return true;
+  if (usingLocalSandbox || isLocalDevHost()) {
+    const r = getSandboxPreviewRole();
+    return r === "admin" || r === "teacher";
+  }
+  return false;
+}
+
+/**
+ * 2A：每人最多可同時加入的小組上限（一般學生限 1 群；管理者／老師最多 20 群）
+ */
+export function getMaxGroupsForCurrentUser() {
+  return canUserManageGroups() ? MAX_GROUPS_MANAGER : MAX_GROUPS_STUDENT;
 }
 
 export async function getActiveGroupIdForCurrentUser(db = getFirebaseDb()) {
@@ -613,8 +651,8 @@ export async function createGroup({
   weeklyGoalRewardPts = 50,
   customInviteCode = ""
 } = {}, db = getFirebaseDb()) {
-  if (!canUserManageGroups()) {
-    throw new Error("建立小組為管理者／老師專屬權限，請向老師取得 6 碼邀請碼加入小組！");
+  if (!canUserCreateGroup()) {
+    throw new Error("建立新小組為「管理者」專屬權限，老師與學生請向管理者取得 6 碼邀請碼加入小組！");
   }
   const actor = getCurrentActorIdentity();
   const cleanName = String(name || "").trim().slice(0, 24);
@@ -622,8 +660,9 @@ export async function createGroup({
   if (!cleanName) throw new Error("請輸入小組名稱（最多 24 字）");
 
   const existingIds = await loadUserGroupIds(actor.uid, db);
-  if (existingIds.length >= MAX_GROUPS_PER_USER) {
-    throw new Error(`每位學員最多可同時加入 ${MAX_GROUPS_PER_USER} 個小組`);
+  const maxGroups = getMaxGroupsForCurrentUser();
+  if (existingIds.length >= maxGroups) {
+    throw new Error(`目前最多可同時加入 ${maxGroups} 個小組`);
   }
 
   const goalTarget = Math.max(30, Math.min(2000, Math.round(Number(weeklyGoalTarget || 200))));
@@ -747,8 +786,13 @@ export async function joinGroupByInviteCode(rawCode, db = getFirebaseDb()) {
   if (code.length < 4) throw new Error("請輸入正確的 6 碼小組邀請碼");
 
   const existingIds = await loadUserGroupIds(actor.uid, db);
-  if (existingIds.length >= MAX_GROUPS_PER_USER) {
-    throw new Error(`每位學員最多可同時加入 ${MAX_GROUPS_PER_USER} 個小組`);
+  const maxGroups = getMaxGroupsForCurrentUser();
+  if (existingIds.length >= maxGroups) {
+    throw new Error(
+      maxGroups === 1
+        ? "一般學生同時只能加入 1 個小組；若要更換小組，請先退出目前小組再輸入新邀請碼！"
+        : `目前最多可同時加入 ${maxGroups} 個小組`
+    );
   }
 
   const joinInSandbox = () => {
@@ -854,7 +898,7 @@ export async function autoJoinDefaultInviteIfNeeded(db = getFirebaseDb()) {
     if (!gid) return null;
 
     const existingIds = await loadUserGroupIds(actor.uid, db);
-    if (existingIds.includes(gid) || existingIds.length >= MAX_GROUPS_PER_USER) return null;
+    if (existingIds.includes(gid) || existingIds.length >= getMaxGroupsForCurrentUser()) return null;
 
     return await joinGroupByInviteCode(code, db);
   } catch {
