@@ -333,7 +333,7 @@ export function seedDemoSandboxTeammates(groupId, cardsMeta = {}) {
   if (!mo.byMember.DEMO_MEI) mo.byMember.DEMO_MEI = { answered: 90, correct: 81, points: 240, sessions: 9 };
   if (!mo.byMember.DEMO_HUA) mo.byMember.DEMO_HUA = { answered: 60, correct: 50, points: 165, sessions: 6 };
 
-  // 順便掛 1 筆示範換卡單（不指定同稀有度任一卡），方便體驗卡牌交易中心
+  // 順便掛 1 筆示範換卡單（不指定任一張重複卡），方便體驗卡牌互助中心
   grp.trades = grp.trades || {};
   if (Object.keys(grp.trades).length === 0 && pickPool.length >= 1) {
     const offer = pickPool[0];
@@ -345,11 +345,13 @@ export function seedDemoSandboxTeammates(groupId, cardsMeta = {}) {
       fromName: "林小美",
       offerCardId: offer.id,
       offerCardName: offer.name || offer.id,
+      offerCategory: offer.category || "精選",
       offerRarity: String(offer.rarity || "N").toUpperCase(),
       offerImageUrl: offer.imageUrl || "",
       wantCardId: "__ANY_SAME_RARITY__",
-      wantCardName: `任一 ${String(offer.rarity || "N").toUpperCase()} 稀有度卡`,
-      wantRarity: String(offer.rarity || "N").toUpperCase(),
+      wantCardName: "任一張重複卡（不指定）",
+      wantCategory: "不限系列",
+      wantRarity: "ANY",
       wantImageUrl: "",
       createdAt: now - 120000,
       toUid: null,

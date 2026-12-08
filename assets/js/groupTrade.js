@@ -1,8 +1,8 @@
 // assets/js/groupTrade.js
-// 共學小組「卡牌交易中心」引擎：
-// - 重複卡保護（僅持有 >= 2 張才可上架／交換，永不清空個人最後 1 張圖鑑）
-// - 同稀有度公平交換 ＋ 每日完成上限（3 筆）
-// - Firebase Transaction 原子搶單／取消防競爭 ＋ 賣方收件匣（Inbox）自動核銷
+// 共學小組「卡牌互助中心」引擎（直接送卡 ＋ 自由交換）：
+// - 重複卡保護（僅持有 >= 2 張才可送人或交換，永不清空個人最後 1 張圖鑑）
+// - 支援「🎁 直接送給隊友 1 張」（每日上限 5 張）與「🤝 上架交換」（每日上限 3 筆，不限稀有度）
+// - Firebase Transaction 原子搶單／領取防競爭 ＋ 收件匣（Inbox）自動核銷入庫
 
 import { getFirebaseDb } from "./firebaseConfig.js";
 import { isTrialMode } from "./accessGate.js";
@@ -11,10 +11,12 @@ import {
   isUsingLocalSandbox,
   getSandboxRootForTrade,
   saveSandboxRootForTrade,
-  pushGroupFeed
+  pushGroupFeed,
+  updateMemberWishlist
 } from "./groupStore.js?v=20261208g4";
 
 export const MAX_DAILY_TRADES = 3;
+export const MAX_DAILY_GIFTS = 5;
 export const ANY_SAME_RARITY_ID = "__ANY_SAME_RARITY__";
 
 function notifySandboxChanged() {
@@ -39,6 +41,10 @@ function generateTradeId() {
   return `tr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function generateGiftId() {
+  return `gf_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
 export function normalizeCardImg(rawUrl) {
   const url = String(rawUrl || "").trim();
   if (!url) return "";
@@ -57,9 +63,186 @@ export function countUserCompletedTradesToday(tradesObj = {}, uid = "") {
   }).length;
 }
 
+export function countUserGiftsSentToday(giftsObj = {}, uid = "") {
+  const today = getTaipeiTodayKey();
+  const cleanUid = String(uid || "").toUpperCase();
+  return Object.values(giftsObj || {}).filter((g) => {
+    if (!g || g.fromUid !== cleanUid) return false;
+    const dayKey = g.createdDate || getTaipeiTodayKey(g.createdAt || 0);
+    return dayKey === today;
+  }).length;
+}
+
+// ==================== 🎁 直接送出 1 張多餘卡給隊友 ====================
+export async function sendDirectCardGift(groupId, {
+  card,
+  targetUid,
+  targetName,
+  allGifts = {}
+} = {}, db = getFirebaseDb()) {
+  const actor = getActor();
+  const store = window.UserStore;
+  if (!groupId || !card?.id) throw new Error("請選擇要送出的重複卡牌");
+  const cleanTargetUid = String(targetUid || "").trim().toUpperCase();
+  if (!cleanTargetUid || cleanTargetUid === actor.uid) {
+    throw new Error("請選擇一位同組隊友來贈送卡牌");
+  }
+
+  const sentToday = countUserGiftsSentToday(allGifts, actor.uid);
+  if (sentToday >= MAX_DAILY_GIFTS) {
+    throw new Error(`今日贈卡次數已達上限（每日最多送 ${MAX_DAILY_GIFTS} 張），明天再繼續分享吧！`);
+  }
+
+  const curCount = Number(actor.cards?.[card.id] || 0);
+  if (curCount < 2) {
+    throw new Error(`「${card.name}」目前只有 ${curCount} 張，為保護圖鑑至少須持有 2 張以上才能送人喔！`);
+  }
+
+  const now = Date.now();
+  const giftId = generateGiftId();
+  const giftObj = {
+    id: giftId,
+    status: "pending",
+    fromUid: actor.uid,
+    fromName: actor.name,
+    toUid: cleanTargetUid,
+    toName: String(targetName || cleanTargetUid).trim(),
+    cardId: card.id,
+    cardName: card.name || card.id,
+    cardCategory: card.category || "精選",
+    cardImageUrl: normalizeCardImg(card.imageUrl),
+    createdAt: now,
+    createdDate: getTaipeiTodayKey(now),
+    claimedAt: null
+  };
+
+  if (store?.updateProfile) {
+    let deducted = false;
+    await store.updateProfile((p) => {
+      p.cards = p.cards || {};
+      const cnt = Number(p.cards[card.id] || 0);
+      if (cnt >= 2) {
+        p.cards[card.id] = cnt - 1;
+        deducted = true;
+      }
+    }, "gift:sent");
+    if (!deducted) throw new Error("卡牌數量不足 2 張，無法送出");
+  }
+
+  const rollback = async () => {
+    if (store?.updateProfile) {
+      await store.updateProfile((p) => {
+        p.cards = p.cards || {};
+        p.cards[card.id] = Number(p.cards[card.id] || 0) + 1;
+      }, "gift:rollback");
+    }
+  };
+
+  try {
+    if (useSandbox(actor.uid) || !db) {
+      const sb = getSandboxRootForTrade();
+      const grp = sb.groups[groupId];
+      if (!grp) throw new Error("找不到小組資料");
+      grp.gifts = grp.gifts || {};
+      grp.gifts[giftId] = giftObj;
+      // 若為單機模擬隊友，自動將該卡從對方許願移除以呈現圓夢效果
+      if (grp.members?.[cleanTargetUid]?.wishlist) {
+        grp.members[cleanTargetUid].wishlist = grp.members[cleanTargetUid].wishlist.filter((id) => id !== card.id);
+      }
+      saveSandboxRootForTrade(sb);
+      notifySandboxChanged();
+    } else {
+      await db.ref(`groups/${groupId}/gifts/${giftId}`).set(giftObj);
+    }
+
+    await pushGroupFeed(groupId, {
+      type: "card_gift",
+      actorUid: actor.uid,
+      actorName: actor.name,
+      payload: {
+        targetUid: cleanTargetUid,
+        targetName: giftObj.toName,
+        cardId: card.id,
+        cardName: giftObj.cardName,
+        category: giftObj.cardCategory
+      }
+    }, db);
+
+    return giftObj;
+  } catch (err) {
+    await rollback();
+    throw err;
+  }
+}
+
 /**
- * 上架換卡掛單（先驗證持有 >= 2 張並預扣 1 張進入託管，避免同張重複掛單或回收）
+ * 自動領取隊友直接送來的待領卡牌（收件匣原子核銷＋自動移出已圓夢的許願卡）
  */
+export async function claimMyPendingGifts(groupId, giftsObj = {}, myWishlist = [], db = getFirebaseDb()) {
+  const actor = getActor();
+  const store = window.UserStore;
+  if (!groupId || !giftsObj || typeof giftsObj !== "object") return [];
+
+  const pending = Object.values(giftsObj).filter(
+    (g) => g && g.status === "pending" && g.toUid === actor.uid && g.cardId
+  );
+  if (pending.length === 0) return [];
+
+  const claimedList = [];
+  let nextWishlist = Array.isArray(myWishlist) ? [...myWishlist] : [];
+  let wishlistChanged = false;
+
+  for (const gf of pending) {
+    let ok = false;
+    if (useSandbox(actor.uid) || !db) {
+      const sb = getSandboxRootForTrade();
+      const target = sb.groups[groupId]?.gifts?.[gf.id];
+      if (target && target.status === "pending") {
+        target.status = "claimed";
+        target.claimedAt = Date.now();
+        saveSandboxRootForTrade(sb);
+        ok = true;
+      }
+    } else {
+      try {
+        const tx = await db.ref(`groups/${groupId}/gifts/${gf.id}`).transaction((cur) => {
+          if (!cur || cur.status !== "pending") return;
+          return { ...cur, status: "claimed", claimedAt: Date.now() };
+        });
+        ok = Boolean(tx.committed);
+      } catch {
+        ok = false;
+      }
+    }
+
+    if (ok && store?.updateProfile) {
+      await store.updateProfile((p) => {
+        p.cards = p.cards || {};
+        p.cards[gf.cardId] = Number(p.cards[gf.cardId] || 0) + 1;
+      }, "gift:claimed");
+      if (nextWishlist.includes(gf.cardId)) {
+        nextWishlist = nextWishlist.filter((id) => id !== gf.cardId);
+        wishlistChanged = true;
+      }
+      claimedList.push({
+        giftId: gf.id,
+        cardId: gf.cardId,
+        cardName: gf.cardName || gf.cardId,
+        fromName: gf.fromName || "隊友"
+      });
+    }
+  }
+
+  if (wishlistChanged) {
+    await updateMemberWishlist(groupId, nextWishlist, db).catch(() => {});
+  }
+  if (claimedList.length > 0 && useSandbox(actor.uid)) {
+    notifySandboxChanged();
+  }
+  return claimedList;
+}
+
+// ==================== 🤝 上架換卡掛單（不限稀有度，自由公平交換） ====================
 export async function createTradeOffer(groupId, {
   offerCard,
   wantCard = null
@@ -73,15 +256,10 @@ export async function createTradeOffer(groupId, {
   }
 
   const offerRarity = String(offerCard.rarity || "N").toUpperCase();
+  const offerCategory = String(offerCard.category || "精選").trim();
   const wantId = wantCard?.id ? String(wantCard.id) : ANY_SAME_RARITY_ID;
-  if (wantId !== ANY_SAME_RARITY_ID) {
-    const wantRarity = String(wantCard.rarity || "N").toUpperCase();
-    if (wantRarity !== offerRarity) {
-      throw new Error(`為維持公平交易，請選擇同稀有度（${offerRarity}）的目標卡牌！`);
-    }
-    if (wantId === offerCard.id) {
-      throw new Error("提供的卡牌與想換的卡牌不能是同一張喔！");
-    }
+  if (wantId !== ANY_SAME_RARITY_ID && wantId === offerCard.id) {
+    throw new Error("提供的卡牌與想換的卡牌不能是同一張喔！");
   }
 
   const tradeId = generateTradeId();
@@ -92,11 +270,13 @@ export async function createTradeOffer(groupId, {
     fromName: actor.name,
     offerCardId: offerCard.id,
     offerCardName: offerCard.name || offerCard.id,
+    offerCategory,
     offerRarity,
     offerImageUrl: normalizeCardImg(offerCard.imageUrl),
     wantCardId: wantId,
-    wantCardName: wantId === ANY_SAME_RARITY_ID ? `任一 ${offerRarity} 稀有度卡` : (wantCard.name || wantId),
-    wantRarity: offerRarity,
+    wantCardName: wantId === ANY_SAME_RARITY_ID ? "任一張重複卡（不指定）" : (wantCard.name || wantId),
+    wantCategory: wantId === ANY_SAME_RARITY_ID ? "不限系列" : String(wantCard.category || "精選").trim(),
+    wantRarity: wantId === ANY_SAME_RARITY_ID ? "ANY" : String(wantCard.rarity || "N").toUpperCase(),
     wantImageUrl: wantId === ANY_SAME_RARITY_ID ? "" : normalizeCardImg(wantCard.imageUrl),
     createdAt: Date.now(),
     toUid: null,
@@ -109,7 +289,6 @@ export async function createTradeOffer(groupId, {
     settledByTo: false
   };
 
-  // 先從本地 UserStore 託管預扣 1 張
   if (store?.updateProfile) {
     let deducted = false;
     await store.updateProfile((p) => {
@@ -154,9 +333,6 @@ export async function createTradeOffer(groupId, {
   }
 }
 
-/**
- * 賣方取消仍在架上的掛單（原子鎖定狀態為 cancelled，避免與他人搶單衝突；成功後退回託管卡牌）
- */
 export async function cancelTradeOffer(groupId, tradeId, db = getFirebaseDb()) {
   const actor = getActor();
   const store = window.UserStore;
@@ -204,9 +380,6 @@ export async function cancelTradeOffer(groupId, tradeId, db = getFirebaseDb()) {
   return { offerCardId, offerCardName };
 }
 
-/**
- * 買方接受交換（Transaction 原子鎖單，立即更新買方卡牌，並等待賣方收件匣自動核銷）
- */
 export async function acceptTradeOffer(groupId, trade, {
   chosenGiveCard = null,
   allTrades = {}
@@ -228,14 +401,8 @@ export async function acceptTradeOffer(groupId, trade, {
   const giveCardName = trade.wantCardId === ANY_SAME_RARITY_ID
     ? String(chosenGiveCard?.name || giveCardId)
     : String(trade.wantCardName || giveCardId);
-  const giveRarity = trade.wantCardId === ANY_SAME_RARITY_ID
-    ? String(chosenGiveCard?.rarity || "N").toUpperCase()
-    : String(trade.wantRarity || "N").toUpperCase();
 
-  if (!giveCardId) throw new Error("請選擇一張你持有多餘數量的同稀有度卡牌來交換");
-  if (giveRarity !== String(trade.offerRarity || "N").toUpperCase()) {
-    throw new Error(`此掛單需以 ${trade.offerRarity} 稀有度卡牌進行交換`);
-  }
+  if (!giveCardId) throw new Error("請選擇一張你持有多餘數量的卡牌來交換");
   const myHave = Number(actor.cards?.[giveCardId] || 0);
   if (myHave < 2) {
     throw new Error(`你持有的「${giveCardName}」不足 2 張（目前 ${myHave} 張），為保護圖鑑至少須保留 1 張喔！`);
@@ -281,7 +448,6 @@ export async function acceptTradeOffer(groupId, trade, {
     }
   }
 
-  // 原子鎖單成功後，立即更新接受者本地與雲端卡牌庫
   if (store?.updateProfile) {
     await store.updateProfile((p) => {
       p.cards = p.cards || {};
@@ -298,7 +464,7 @@ export async function acceptTradeOffer(groupId, trade, {
       partnerName: trade.fromName,
       offerCardName: trade.offerCardName,
       deliveredCardName: giveCardName,
-      rarity: trade.offerRarity
+      category: trade.offerCategory || ""
     }
   }, db);
 
@@ -310,9 +476,6 @@ export async function acceptTradeOffer(groupId, trade, {
   };
 }
 
-/**
- * 賣方收件匣（Inbox）自動核銷：檢查所有自己掛單且已被隊友成交的交易，自動入帳換得的卡牌
- */
 export async function settleMyCompletedTrades(groupId, tradesObj = {}, db = getFirebaseDb()) {
   const actor = getActor();
   const store = window.UserStore;
