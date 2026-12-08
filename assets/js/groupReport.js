@@ -3,7 +3,7 @@
 // 嚴格遵守規則：報表中所有成語清單絕不輸出解釋與例句
 
 import { escapeHtml } from "./firebaseConfig.js";
-import { getTaipeiTodayKey, getTaipeiWeekKey, getTaipeiMonthKey } from "./groupStore.js?v=20261208g3";
+import { getTaipeiTodayKey, getTaipeiWeekKey, getTaipeiMonthKey } from "./groupStore.js?v=20261208g4";
 
 function csvCell(val) {
   const s = String(val ?? "").replace(/"/g, '""');

@@ -166,6 +166,7 @@ export async function resolveGroupsFeatureEnabled(db = getFirebaseDb()) {
   let globalFlag = null;
   let userPurchasedGroup = false;
   let isDbGroupAdmin = false;
+  let defaultInviteCode = "";
 
   if (db) {
     try {
@@ -186,6 +187,7 @@ export async function resolveGroupsFeatureEnabled(db = getFirebaseDb()) {
           lic.betaGroups === true ||
           isDbGroupAdmin
         );
+        defaultInviteCode = String(lic.defaultInviteCode || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
       }
     } catch {}
   }
@@ -212,6 +214,7 @@ export async function resolveGroupsFeatureEnabled(db = getFirebaseDb()) {
     globalFlag,
     userPurchasedGroup,
     isDbGroupAdmin,
+    defaultInviteCode,
     localOptIn,
     localDev
   };
@@ -231,6 +234,7 @@ export function getCachedGroupsFeatureState() {
     globalFlag: null,
     userPurchasedGroup: false,
     isDbGroupAdmin: false,
+    defaultInviteCode: "",
     localOptIn,
     localDev
   };
@@ -553,12 +557,18 @@ function notifySandboxChanged() {
   } catch {}
 }
 
+function isActorManagerOfGroup(grp, actorUid) {
+  if (!grp) return false;
+  return Boolean(grp.meta?.leaderUid === actorUid || canUserManageGroups());
+}
+
 // ==================== 建立小組／加入小組／成員與公告管理 ====================
 export async function createGroup({
   name = "",
   desc = "",
   weeklyGoalTarget = 200,
-  weeklyGoalRewardPts = 50
+  weeklyGoalRewardPts = 50,
+  customInviteCode = ""
 } = {}, db = getFirebaseDb()) {
   if (!canUserManageGroups()) {
     throw new Error("建立小組為管理者／老師專屬權限，請向老師取得 6 碼邀請碼加入小組！");
@@ -576,7 +586,26 @@ export async function createGroup({
   const goalTarget = Math.max(30, Math.min(2000, Math.round(Number(weeklyGoalTarget || 200))));
   const goalRewardPts = Math.max(10, Math.min(100, Math.round(Number(weeklyGoalRewardPts || 50))));
   const groupId = generateId("grp");
-  const inviteCode = generateInviteCode();
+  const cleanCustomCode = String(customInviteCode || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+  let inviteCode = cleanCustomCode.length >= 4 ? cleanCustomCode : generateInviteCode();
+
+  // 若使用自訂邀請碼，確認尚未被其他小組佔用（若已被佔用則改隨機產生）
+  if (cleanCustomCode.length >= 4) {
+    if (shouldUseSandbox(actor.uid) || !db) {
+      const sb = readSandboxRoot();
+      if (sb.invites[inviteCode] && sb.groups[sb.invites[inviteCode]]) {
+        inviteCode = generateInviteCode();
+      }
+    } else {
+      try {
+        const chk = await db.ref(`groupInvites/${inviteCode}`).once("value");
+        if (chk.exists() && chk.val()) {
+          inviteCode = generateInviteCode();
+        }
+      } catch {}
+    }
+  }
+
   const now = Date.now();
   const weekKey = getTaipeiWeekKey(now);
 
@@ -733,11 +762,12 @@ export async function joinGroupByInviteCode(rawCode, db = getFirebaseDb()) {
     }
 
     if (!grp.members?.[actor.uid]) {
+      const memberRole = canUserManageGroups() ? "leader" : "member";
       await db.ref(`groups/${gid}/members/${actor.uid}`).set({
         uid: actor.uid,
         name: actor.name,
         avatarUrl: actor.avatarUrl,
-        role: "member",
+        role: memberRole,
         joinedAt: Date.now(),
         wishlist: []
       });
@@ -757,6 +787,35 @@ export async function joinGroupByInviteCode(rawCode, db = getFirebaseDb()) {
       return joinInSandbox();
     }
     throw err;
+  }
+}
+
+/**
+ * 依試算表 J 欄「小隊邀請碼」（licenses/{uid}/defaultInviteCode）自動歸隊：
+ * - 若使用者已開通小組權限且試算表有填預設邀請碼，且該小組已在 Firebase 建立、使用者尚未加入，就自動無聲加入
+ * - 若該邀請碼尚未在網站建立小組，則靜默略過不報錯
+ */
+export async function autoJoinDefaultInviteIfNeeded(db = getFirebaseDb()) {
+  try {
+    const st = getCachedGroupsFeatureState();
+    if (!st.enabled) return null;
+    const code = String(st.defaultInviteCode || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (code.length < 4) return null;
+
+    const actor = getCurrentActorIdentity();
+    if (shouldUseSandbox(actor.uid) || !db) return null;
+
+    const invSnap = await db.ref(`groupInvites/${code}`).once("value").catch(() => null);
+    if (!invSnap || !invSnap.exists()) return null;
+    const gid = String(invSnap.val() || "").trim();
+    if (!gid) return null;
+
+    const existingIds = await loadUserGroupIds(actor.uid, db);
+    if (existingIds.includes(gid) || existingIds.length >= MAX_GROUPS_PER_USER) return null;
+
+    return await joinGroupByInviteCode(code, db);
+  } catch {
+    return null;
   }
 }
 
@@ -808,7 +867,7 @@ export async function removeGroupMember(groupId, targetUid, db = getFirebaseDb()
   if (shouldUseSandbox(actor.uid) || !db) {
     const sb = readSandboxRoot();
     const grp = sb.groups[groupId];
-    if (!grp || grp.meta?.leaderUid !== actor.uid) throw new Error("僅老師／組長可移出成員");
+    if (!isActorManagerOfGroup(grp, actor.uid)) throw new Error("僅老師／組長可移出成員");
     delete grp.members?.[targetUid];
     if (sb.userGroups[targetUid]) delete sb.userGroups[targetUid][groupId];
     writeSandboxRoot(sb);
@@ -816,7 +875,7 @@ export async function removeGroupMember(groupId, targetUid, db = getFirebaseDb()
     return;
   }
   const grp = await loadGroupSnapshot(groupId, db);
-  if (!grp || grp.meta?.leaderUid !== actor.uid) throw new Error("僅老師／組長可移出成員");
+  if (!isActorManagerOfGroup(grp, actor.uid)) throw new Error("僅老師／組長可移出成員");
   await db.ref(`groups/${groupId}/members/${targetUid}`).remove();
   await db.ref(`${DB_PATHS.USERS}/${targetUid}/groupIds/${groupId}`).remove().catch(() => {});
 }
@@ -827,7 +886,7 @@ export async function resetGroupInviteCode(groupId, db = getFirebaseDb()) {
   if (shouldUseSandbox(actor.uid) || !db) {
     const sb = readSandboxRoot();
     const grp = sb.groups[groupId];
-    if (!grp || grp.meta?.leaderUid !== actor.uid) throw new Error("僅老師／組長可重設邀請碼");
+    if (!isActorManagerOfGroup(grp, actor.uid)) throw new Error("僅老師／組長可重設邀請碼");
     if (grp.meta?.inviteCode) delete sb.invites[grp.meta.inviteCode];
     grp.meta.inviteCode = nextCode;
     sb.invites[nextCode] = groupId;
@@ -836,7 +895,7 @@ export async function resetGroupInviteCode(groupId, db = getFirebaseDb()) {
     return nextCode;
   }
   const grp = await loadGroupSnapshot(groupId, db);
-  if (!grp || grp.meta?.leaderUid !== actor.uid) throw new Error("僅老師／組長可重設邀請碼");
+  if (!isActorManagerOfGroup(grp, actor.uid)) throw new Error("僅老師／組長可重設邀請碼");
   if (grp.meta?.inviteCode) await db.ref(`groupInvites/${grp.meta.inviteCode}`).remove().catch(() => {});
   await db.ref(`groups/${groupId}/meta/inviteCode`).set(nextCode);
   await db.ref(`groupInvites/${nextCode}`).set(groupId);
@@ -852,7 +911,7 @@ export async function saveLeaderAnnouncement(groupId, text, db = getFirebaseDb()
   if (shouldUseSandbox(actor.uid) || !db) {
     const sb = readSandboxRoot();
     const grp = sb.groups[groupId];
-    if (!grp || grp.meta?.leaderUid !== actor.uid) throw new Error("僅老師／組長可發布公告");
+    if (!isActorManagerOfGroup(grp, actor.uid)) throw new Error("僅老師／組長可發布公告");
     const list = Array.isArray(grp.meta.announcements) ? grp.meta.announcements : [];
     grp.meta.announcements = [entry, ...list].slice(0, 3);
     writeSandboxRoot(sb);
@@ -860,7 +919,7 @@ export async function saveLeaderAnnouncement(groupId, text, db = getFirebaseDb()
     return;
   }
   const grp = await loadGroupSnapshot(groupId, db);
-  if (!grp || grp.meta?.leaderUid !== actor.uid) throw new Error("僅老師／組長可發布公告");
+  if (!isActorManagerOfGroup(grp, actor.uid)) throw new Error("僅老師／組長可發布公告");
   const list = Array.isArray(grp.meta?.announcements) ? grp.meta.announcements : [];
   const next = [entry, ...list].slice(0, 3);
   await db.ref(`groups/${groupId}/meta/announcements`).set(next);
@@ -871,14 +930,14 @@ export async function deleteLeaderAnnouncement(groupId, annId, db = getFirebaseD
   if (shouldUseSandbox(actor.uid) || !db) {
     const sb = readSandboxRoot();
     const grp = sb.groups[groupId];
-    if (!grp || grp.meta?.leaderUid !== actor.uid) return;
+    if (!isActorManagerOfGroup(grp, actor.uid)) return;
     grp.meta.announcements = (grp.meta.announcements || []).filter((a) => a.id !== annId);
     writeSandboxRoot(sb);
     notifySandboxChanged();
     return;
   }
   const grp = await loadGroupSnapshot(groupId, db);
-  if (!grp || grp.meta?.leaderUid !== actor.uid) return;
+  if (!isActorManagerOfGroup(grp, actor.uid)) return;
   const next = (grp.meta?.announcements || []).filter((a) => a.id !== annId);
   await db.ref(`groups/${groupId}/meta/announcements`).set(next);
 }
@@ -978,7 +1037,7 @@ export async function updateWeeklyGoal(groupId, { goalTarget, goalRewardPts }, d
   if (shouldUseSandbox(actor.uid) || !db) {
     const sb = readSandboxRoot();
     const grp = sb.groups[groupId];
-    if (!grp || grp.meta?.leaderUid !== actor.uid) throw new Error("僅老師／組長可調整共同目標");
+    if (!isActorManagerOfGroup(grp, actor.uid)) throw new Error("僅老師／組長可調整共同目標");
     grp.stats = grp.stats || {};
     grp.stats.weekly = grp.stats.weekly || {};
     grp.stats.weekly[weekKey] = grp.stats.weekly[weekKey] || { totalCorrect: 0, byMember: {}, wrongCounts: {}, goalClaimed: {} };
@@ -990,7 +1049,7 @@ export async function updateWeeklyGoal(groupId, { goalTarget, goalRewardPts }, d
   }
 
   const grp = await loadGroupSnapshot(groupId, db);
-  if (!grp || grp.meta?.leaderUid !== actor.uid) throw new Error("僅老師／組長可調整共同目標");
+  if (!isActorManagerOfGroup(grp, actor.uid)) throw new Error("僅老師／組長可調整共同目標");
   await db.ref(`groups/${groupId}/stats/weekly/${weekKey}`).update({
     goalTarget: safeTarget,
     goalRewardPts: safeReward
@@ -1212,7 +1271,7 @@ export async function publishGroupQuiz(groupId, {
   if (shouldUseSandbox(actor.uid) || !db) {
     const sb = readSandboxRoot();
     const grp = sb.groups[groupId];
-    if (!grp || grp.meta?.leaderUid !== actor.uid) throw new Error("僅老師／組長可發布小組試題庫");
+    if (!isActorManagerOfGroup(grp, actor.uid)) throw new Error("僅老師／組長可發布小組試題庫");
     grp.quizzes = grp.quizzes || {};
     grp.quizzes[quizId] = quizObj;
     appendFeedLocal(grp, {
@@ -1227,7 +1286,7 @@ export async function publishGroupQuiz(groupId, {
   }
 
   const grp = await loadGroupSnapshot(groupId, db);
-  if (!grp || grp.meta?.leaderUid !== actor.uid) throw new Error("僅老師／組長可發布小組試題庫");
+  if (!isActorManagerOfGroup(grp, actor.uid)) throw new Error("僅老師／組長可發布小組試題庫");
   await db.ref(`groups/${groupId}/quizzes/${quizId}`).set(quizObj);
   await pushGroupFeed(groupId, {
     type: "quiz_published",
@@ -1244,14 +1303,14 @@ export async function deleteGroupQuiz(groupId, quizId, db = getFirebaseDb()) {
   if (shouldUseSandbox(actor.uid) || !db) {
     const sb = readSandboxRoot();
     const grp = sb.groups[groupId];
-    if (!grp || grp.meta?.leaderUid !== actor.uid) return;
+    if (!isActorManagerOfGroup(grp, actor.uid)) return;
     delete grp.quizzes?.[quizId];
     writeSandboxRoot(sb);
     notifySandboxChanged();
     return;
   }
   const grp = await loadGroupSnapshot(groupId, db);
-  if (!grp || grp.meta?.leaderUid !== actor.uid) return;
+  if (!isActorManagerOfGroup(grp, actor.uid)) return;
   await db.ref(`groups/${groupId}/quizzes/${quizId}`).remove();
 }
 

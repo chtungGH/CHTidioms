@@ -34,7 +34,9 @@ import {
   setLocalSandboxMode,
   getSandboxPreviewRole,
   setSandboxPreviewRole,
+  getCachedGroupsFeatureState,
   canUserManageGroups,
+  autoJoinDefaultInviteIfNeeded,
   seedDemoSandboxTeammates,
   loadUserGroupIds,
   loadGroupSnapshot,
@@ -57,7 +59,7 @@ import {
   submitDailyChallengeResult,
   syncQuizStatsToGroup,
   updateMemberWishlist
-} from "../../assets/js/groupStore.js?v=20261208g3";
+} from "../../assets/js/groupStore.js?v=20261208g4";
 import {
   MAX_DAILY_TRADES,
   ANY_SAME_RARITY_ID,
@@ -67,8 +69,8 @@ import {
   cancelTradeOffer,
   acceptTradeOffer,
   settleMyCompletedTrades
-} from "../../assets/js/groupTrade.js?v=20261208g3";
-import { exportGroupCsv, printGroupReportA4 } from "../../assets/js/groupReport.js?v=20261208g3";
+} from "../../assets/js/groupTrade.js?v=20261208g4";
+import { exportGroupCsv, printGroupReportA4 } from "../../assets/js/groupReport.js?v=20261208g4";
 
 const DEFAULT_AVATAR = "./assets/img/storybook/mascot-avatar.jpg";
 const ACTIVE_GROUP_STORAGE_KEY = "chtidiom_active_group_id";
@@ -176,11 +178,7 @@ export default {
     const getUid = () => String(store?.getState?.()?.userId || "50TEST").trim().toUpperCase();
     const getProfile = () => store?.getState?.()?.profile || {};
     const canCreateOrManage = () => Boolean(canUserManageGroups());
-    const isLeader = () => Boolean(
-      canCreateOrManage() &&
-      activeGroupData &&
-      (activeGroupData.meta?.leaderUid === getUid() || isUsingLocalSandbox())
-    );
+    const isLeader = () => Boolean(canCreateOrManage() && activeGroupData);
 
     const clearGroupSubscription = () => {
       if (typeof this._unsubGroup === "function") {
@@ -233,6 +231,11 @@ export default {
     };
 
     const refreshGroupList = async (preferredId = "") => {
+      const autoRes = await autoJoinDefaultInviteIfNeeded(db).catch(() => null);
+      if (autoRes?.groupId) {
+        window.showToast?.(`🎉 已依帳號預設邀請碼自動加入小組「${autoRes.group?.meta?.name || ""}」！`, "success");
+        if (!preferredId) preferredId = autoRes.groupId;
+      }
       const uid = getUid();
       myGroupIds = await loadUserGroupIds(uid, db);
       groupMetaCache = {};
@@ -601,6 +604,7 @@ export default {
           <div class="space-y-2.5">
             <input id="grp-create-name" type="text" maxlength="24" placeholder="小組名稱（例：五年三班成語衝刺團）" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 focus:border-indigoInk outline-none text-sm font-bold bg-white" />
             <input id="grp-create-desc" type="text" maxlength="80" placeholder="小組宣言（例：每天一起做每日同卷、互相加油拿滿分！）" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 focus:border-indigoInk outline-none text-xs font-medium bg-white" />
+            <input id="grp-create-invite" type="text" maxlength="8" value="${escapeHtml(getCachedGroupsFeatureState().defaultInviteCode || "")}" placeholder="指定邀請碼（選填 4~8 碼英數，留空自動隨機產生）" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 focus:border-indigoInk outline-none font-mono font-bold text-xs uppercase tracking-wider bg-white" />
             <div class="grid grid-cols-2 gap-2.5">
               <label class="text-xs font-bold text-mutedText block">
                 本週全組答對目標（題）
@@ -1743,6 +1747,7 @@ export default {
           const res = await createGroup({
             name: container.querySelector("#grp-create-name")?.value,
             desc: container.querySelector("#grp-create-desc")?.value,
+            customInviteCode: container.querySelector("#grp-create-invite")?.value,
             weeklyGoalTarget: container.querySelector("#grp-create-goal")?.value,
             weeklyGoalRewardPts: container.querySelector("#grp-create-reward")?.value
           }, db);

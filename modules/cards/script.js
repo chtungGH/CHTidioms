@@ -13,11 +13,11 @@ import {
   getActiveGroupIdForCurrentUser,
   loadGroupSnapshot,
   updateMemberWishlist
-} from "../../assets/js/groupStore.js?v=20261208g3";
+} from "../../assets/js/groupStore.js?v=20261208g4";
 import {
   ANY_SAME_RARITY_ID,
   createTradeOffer
-} from "../../assets/js/groupTrade.js?v=20261208g3";
+} from "../../assets/js/groupTrade.js?v=20261208g4";
 
 const CARD_IMAGE_CACHE_NAME = "chtidiom-owned-card-images-v1";
 const resolvedBlobMap = new Map();
