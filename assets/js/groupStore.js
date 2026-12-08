@@ -28,8 +28,10 @@ export const CHEER_PRESETS = [
 
 export const FEED_REACTION_PRESETS = [
   { key: "fire", icon: "🔥", label: "太強了" },
-  { key: "clap", icon: "👏", label: "一起衝" },
-  { key: "star", icon: "🌟", label: "沾沾歐氣" }
+  { key: "clap", icon: "👏", label: "拍拍手" },
+  { key: "star", icon: "🌟", label: "沾歐氣" },
+  { key: "heart", icon: "❤️", label: "喜歡" },
+  { key: "thumb", icon: "👍", label: "讚" }
 ];
 
 let cachedFeatureFlag = null;
@@ -324,6 +326,44 @@ export function canUserManageGroups() {
     return r === "admin" || r === "teacher";
   }
   return false;
+}
+
+export function getCurrentMemberRoleKey() {
+  if (canUserCreateGroup()) return "admin";
+  if (canUserManageGroups()) return "teacher";
+  return "member";
+}
+
+export function getMemberRoleLabel(role) {
+  const r = String(role || "").toLowerCase();
+  if (r === "admin") return "管理人";
+  if (r === "teacher" || r === "leader") return "老師";
+  return "";
+}
+
+export async function syncMyMemberProfileInGroup(groupId, db = getFirebaseDb()) {
+  const actor = getCurrentActorIdentity();
+  if (!groupId) return;
+  const roleKey = getCurrentMemberRoleKey();
+  if (shouldUseSandbox(actor.uid) || !db) {
+    const sb = readSandboxRoot();
+    const m = sb.groups[groupId]?.members?.[actor.uid];
+    if (m && (m.role !== roleKey || m.name !== actor.name || m.avatarUrl !== actor.avatarUrl)) {
+      m.role = roleKey;
+      m.name = actor.name;
+      m.avatarUrl = actor.avatarUrl;
+      writeSandboxRoot(sb);
+      notifySandboxChanged();
+    }
+    return;
+  }
+  try {
+    await db.ref(`groups/${groupId}/members/${actor.uid}`).update({
+      role: roleKey,
+      name: actor.name,
+      avatarUrl: actor.avatarUrl
+    });
+  } catch {}
 }
 
 /**
@@ -713,7 +753,7 @@ export async function createGroup({
         uid: actor.uid,
         name: actor.name,
         avatarUrl: actor.avatarUrl,
-        role: "leader",
+        role: getCurrentMemberRoleKey(),
         joinedAt: now,
         wishlist: []
       }
@@ -849,7 +889,7 @@ export async function joinGroupByInviteCode(rawCode, db = getFirebaseDb()) {
     }
 
     if (!grp.members?.[actor.uid]) {
-      const memberRole = canUserManageGroups() ? "leader" : "member";
+      const memberRole = getCurrentMemberRoleKey();
       await db.ref(`groups/${gid}/members/${actor.uid}`).set({
         uid: actor.uid,
         name: actor.name,
@@ -968,12 +1008,15 @@ export async function removeGroupMember(groupId, targetUid, db = getFirebaseDb()
 }
 
 export async function resetGroupInviteCode(groupId, db = getFirebaseDb()) {
+  if (!canUserCreateGroup()) {
+    throw new Error("僅「管理人」可重設小組邀請碼");
+  }
   const actor = getCurrentActorIdentity();
   const nextCode = generateInviteCode();
   if (shouldUseSandbox(actor.uid) || !db) {
     const sb = readSandboxRoot();
     const grp = sb.groups[groupId];
-    if (!isActorManagerOfGroup(grp, actor.uid)) throw new Error("僅老師／組長可重設邀請碼");
+    if (!grp) throw new Error("找不到小組資料");
     if (grp.meta?.inviteCode) delete sb.invites[grp.meta.inviteCode];
     grp.meta.inviteCode = nextCode;
     sb.invites[nextCode] = groupId;
@@ -982,7 +1025,7 @@ export async function resetGroupInviteCode(groupId, db = getFirebaseDb()) {
     return nextCode;
   }
   const grp = await loadGroupSnapshot(groupId, db);
-  if (!isActorManagerOfGroup(grp, actor.uid)) throw new Error("僅老師／組長可重設邀請碼");
+  if (!grp) throw new Error("找不到小組資料");
   if (grp.meta?.inviteCode) await db.ref(`groupInvites/${grp.meta.inviteCode}`).remove().catch(() => {});
   await db.ref(`groups/${groupId}/meta/inviteCode`).set(nextCode);
   await db.ref(`groupInvites/${nextCode}`).set(groupId);

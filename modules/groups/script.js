@@ -44,6 +44,8 @@ import {
   getCachedGroupsFeatureState,
   canUserCreateGroup,
   canUserManageGroups,
+  getMemberRoleLabel,
+  syncMyMemberProfileInGroup,
   getMaxGroupsForCurrentUser,
   autoJoinDefaultInviteIfNeeded,
   seedDemoSandboxTeammates,
@@ -71,7 +73,7 @@ import {
   submitDailyChallengeResult,
   syncQuizStatsToGroup,
   updateMemberWishlist
-} from "../../assets/js/groupStore.js?v=20261209b";
+} from "../../assets/js/groupStore.js?v=20261209c";
 import {
   MAX_DAILY_TRADES,
   MAX_DAILY_GIFTS,
@@ -85,8 +87,8 @@ import {
   cancelTradeOffer,
   acceptTradeOffer,
   settleMyCompletedTrades
-} from "../../assets/js/groupTrade.js?v=20261208g5";
-import { exportGroupCsv, printGroupReportA4 } from "../../assets/js/groupReport.js?v=20261208g4";
+} from "../../assets/js/groupTrade.js?v=20261209c";
+import { exportGroupCsv, printGroupReportA4 } from "../../assets/js/groupReport.js?v=20261209c";
 
 const DEFAULT_AVATAR = "./assets/img/storybook/mascot-avatar.jpg";
 const ACTIVE_GROUP_STORAGE_KEY = "chtidiom_active_group_id";
@@ -165,7 +167,7 @@ export default {
   id: "groups",
   _unsubGroup: null,
   _unsubStore: null,
-  _quizTimer: null,
+  _autoNextTimer: null,
 
   init: async function (container) {
     const db = getFirebaseDb();
@@ -187,6 +189,7 @@ export default {
     let showPublishQuizForm = false;
     let showSharePackForm = false;
     let selectedQuizIdForInspect = null;
+    let openReactionPickerEventId = null;
     let cheerTarget = null; // { uid, name }
     let prefillWantCardId = "";
     let draftQuizTitle = "";
@@ -200,7 +203,7 @@ export default {
     let draftPackLevel = "ALL";
     let draftPackSelectedIds = [];
 
-    // 內建小組挑戰測驗狀態（每日同卷／小組試題庫／小組錯題特訓共用）
+    // 內建小組挑戰測驗狀態（每日同卷／小組試題庫／小組錯題特訓共用，一律不計時）
     let activeSession = null;
 
     const getUid = () => String(store?.getState?.()?.userId || "50TEST").trim().toUpperCase();
@@ -216,10 +219,10 @@ export default {
       }
     };
 
-    const stopQuizTimer = () => {
-      if (this._quizTimer) {
-        clearInterval(this._quizTimer);
-        this._quizTimer = null;
+    const clearAutoNextTimer = () => {
+      if (this._autoNextTimer) {
+        clearTimeout(this._autoNextTimer);
+        this._autoNextTimer = null;
       }
     };
 
@@ -342,6 +345,7 @@ export default {
       selectedQuizIdForInspect = null;
       if (activeGroupId) {
         try { localStorage.setItem(ACTIVE_GROUP_STORAGE_KEY, activeGroupId); } catch {}
+        syncMyMemberProfileInGroup(activeGroupId, db).catch(() => {});
         this._unsubGroup = subscribeGroup(activeGroupId, async (data) => {
           activeGroupData = data;
           if (data?.meta) groupMetaCache[activeGroupId] = data.meta;
@@ -432,12 +436,13 @@ export default {
           promptType,
           promptText,
           options,
+          pendingId: null,
           selectedId: null,
           isCorrect: null
         };
       });
 
-      stopQuizTimer();
+      clearAutoNextTimer();
       activeSession = {
         kind,
         quizId,
@@ -447,19 +452,9 @@ export default {
         questions,
         currentIndex: 0,
         startedAt: Date.now(),
-        elapsedSec: 0,
         finished: false,
         summary: null
       };
-
-      if (kind !== "daily") {
-        this._quizTimer = setInterval(() => {
-          if (!activeSession || activeSession.finished) return;
-          activeSession.elapsedSec = Math.max(1, Math.floor((Date.now() - activeSession.startedAt) / 1000));
-          const el = container.querySelector("#grp-quiz-timer");
-          if (el) el.textContent = `${activeSession.elapsedSec} 秒`;
-        }, 1000);
-      }
 
       renderPage();
       container.querySelector("#grp-quiz-stage")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -467,7 +462,6 @@ export default {
 
     const finishGroupQuizSession = async () => {
       if (!activeSession || activeSession.finished) return;
-      stopQuizTimer();
       activeSession.finished = true;
       const totalCount = activeSession.questions.length;
       const correctCount = activeSession.questions.filter((q) => q.isCorrect).length;
@@ -633,7 +627,7 @@ export default {
               <span class="text-[11px] font-black text-amber-900">預覽身分：</span>
               <button type="button" data-sandbox-role="admin" class="px-2.5 py-1 rounded-lg border text-[11px] font-black cursor-pointer ${
                 previewRole === "admin" ? "bg-indigoInk text-white border-indigoInk" : "bg-white text-indigoInk border-amber-300"
-              }">👑 管理者</button>
+              }">👑 管理人</button>
               <button type="button" data-sandbox-role="teacher" class="px-2.5 py-1 rounded-lg border text-[11px] font-black cursor-pointer ${
                 previewRole === "teacher" ? "bg-indigoInk text-white border-indigoInk" : "bg-white text-indigoInk border-amber-300"
               }">👩‍🏫 老師</button>
@@ -668,7 +662,7 @@ export default {
             </span>
             <div>
               <h2 class="font-serif font-black text-lg text-indigoInk">輸入邀請碼加入小組</h2>
-              <p class="text-xs text-mutedText">向老師或管理者取得 6 碼邀請碼即可立刻加入共學</p>
+              <p class="text-xs text-mutedText">向老師或管理人取得 6 碼邀請碼即可立刻加入共學</p>
             </div>
           </div>
           <div class="flex gap-2">
@@ -677,19 +671,19 @@ export default {
               加入小組
             </button>
           </div>
-          ${!allowCreate ? `<p class="text-[11px] text-mutedText font-bold">※ 建立小組由老師／管理者統一從後台管理，學生僅須輸入邀請碼加入即可。</p>` : ""}
+          ${!allowCreate ? `<p class="text-[11px] text-mutedText font-bold">※ 建立小組由管理人統一從後台管理，學生僅須輸入邀請碼加入即可。</p>` : ""}
         </div>
 
         ${allowCreate ? `
-        <!-- 建立小組（僅資料庫授權之管理者／老師可見） -->
+        <!-- 建立小組（僅資料庫授權之管理人可見） -->
         <div class="academy-card p-6 space-y-4">
           <div class="flex items-center gap-2.5">
             <span class="w-10 h-10 rounded-xl bg-rose-100 text-cinnabar flex items-center justify-center text-lg">
               <i class="fa-solid fa-flag"></i>
             </span>
             <div>
-              <h2 class="font-serif font-black text-lg text-indigoInk">建立新的共學小組（管理者限定）</h2>
-              <p class="text-xs text-mutedText">建立者自動成為老師／組長，可發布小組題庫與匯出成果</p>
+              <h2 class="font-serif font-black text-lg text-indigoInk">建立新的共學小組（管理人限定）</h2>
+              <p class="text-xs text-mutedText">建立者自動成為管理人，可重設邀請碼、發布小組題庫與匯出成果</p>
             </div>
           </div>
           <div class="space-y-2.5">
@@ -735,7 +729,7 @@ export default {
               </p>
             </div>
 
-            <div class="grid grid-cols-1 ${activeSession.kind === "daily" ? "sm:grid-cols-3" : "sm:grid-cols-4"} gap-3 text-center">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
               <div class="rounded-2xl bg-[#FAF6EE] border border-[#E5D9C4] p-3.5">
                 <div class="text-xs font-bold text-mutedText">答對題數</div>
                 <div class="text-2xl font-black text-indigoInk mt-1">${s.correctCount} / ${s.totalCount}</div>
@@ -744,12 +738,6 @@ export default {
                 <div class="text-xs font-bold text-mutedText">本次分數</div>
                 <div class="text-2xl font-black text-cinnabar mt-1">${s.score} 分</div>
               </div>
-              ${activeSession.kind !== "daily" ? `
-                <div class="rounded-2xl bg-[#FAF6EE] border border-[#E5D9C4] p-3.5">
-                  <div class="text-xs font-bold text-mutedText">作答時間</div>
-                  <div class="text-2xl font-black text-indigoInk mt-1">${s.durationSec} 秒</div>
-                </div>
-              ` : ""}
               <div class="rounded-2xl bg-[#FAF6EE] border border-[#E5D9C4] p-3.5">
                 <div class="text-xs font-bold text-mutedText">獲得點數</div>
                 <div class="text-2xl font-black text-jade mt-1">+${s.grantedPoints} 點</div>
@@ -768,6 +756,7 @@ export default {
       const q = activeSession.questions[activeSession.currentIndex];
       const answered = q.selectedId !== null;
       const pct = Math.round(((activeSession.currentIndex + (answered ? 1 : 0)) / activeSession.questions.length) * 100);
+      const letters = ["A", "B", "C", "D"];
 
       return `
         <div id="grp-quiz-stage" class="academy-card p-5 sm:p-7 border-2 border-indigoInk/25 space-y-5 animate-fade-in">
@@ -780,7 +769,7 @@ export default {
             </div>
             <div class="flex items-center gap-3 text-xs font-black">
               <span class="text-indigoInk">第 ${activeSession.currentIndex + 1} / ${activeSession.questions.length} 題</span>
-              ${activeSession.kind !== "daily" ? `<span class="px-2.5 py-1 rounded-full bg-stone-100 text-mutedText"><i class="fa-regular fa-clock mr-1"></i><span id="grp-quiz-timer">${activeSession.elapsedSec} 秒</span></span>` : `<span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">不計時・每日限一次</span>`}
+              <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">${activeSession.kind === "daily" ? "不計時・每日限一次" : "不計時作答"}</span>
               <button type="button" id="grp-quiz-abort-btn" class="text-mutedText hover:text-cinnabar cursor-pointer">離開</button>
             </div>
           </div>
@@ -797,18 +786,38 @@ export default {
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            ${q.options.map((opt) => {
+            ${q.options.map((opt, idx) => {
+              const isPending = !answered && q.pendingId === opt.idKey;
               let cls = "bg-white hover:bg-amber-50/70 border-stone-200 text-indigoInk";
+              let badgeCls = "bg-stone-100 text-indigoInk";
               if (answered) {
-                if (opt.idKey === q.item._idKey) cls = "bg-emerald-50 border-emerald-500 text-emerald-900";
-                else if (opt.idKey === q.selectedId) cls = "bg-rose-50 border-rose-500 text-rose-900";
-                else cls = "bg-stone-50 border-stone-200 text-stone-400";
+                if (opt.idKey === q.item._idKey) {
+                  cls = "bg-emerald-50 border-emerald-500 text-emerald-900";
+                  badgeCls = "bg-emerald-600 text-white";
+                } else if (opt.idKey === q.selectedId) {
+                  cls = "bg-rose-50 border-rose-500 text-rose-900";
+                  badgeCls = "bg-rose-600 text-white";
+                } else {
+                  cls = "bg-stone-50 border-stone-200 text-stone-400";
+                  badgeCls = "bg-stone-200 text-stone-500";
+                }
+              } else if (isPending) {
+                cls = "bg-indigo-50/80 border-indigoInk ring-2 ring-indigoInk/20 text-indigoInk";
+                badgeCls = "bg-indigoInk text-white";
               }
               return `
-                <button type="button" data-grp-opt="${escapeHtml(opt.idKey)}" ${answered ? "disabled" : ""} class="p-4 rounded-2xl border-2 text-left transition cursor-pointer ${cls}">
-                  <div class="font-serif font-black text-lg">${escapeHtml(opt.idiom)}</div>
-                  ${answered && opt.zhuyin ? `<div class="text-xs opacity-75 mt-0.5">${escapeHtml(opt.zhuyin)}</div>` : ""}
-                </button>
+                <div role="button" tabindex="${answered ? "-1" : "0"}" data-grp-opt="${escapeHtml(opt.idKey)}" class="w-full p-3.5 sm:p-4 rounded-2xl border-2 text-left transition flex items-center gap-2.5 sm:gap-3 ${answered ? "cursor-default" : "cursor-pointer"} ${cls}">
+                  <span class="w-7 h-7 rounded-lg flex items-center justify-center text-sm font-black shrink-0 ${badgeCls}">${letters[idx] || idx + 1}</span>
+                  ${isPending ? `
+                    <button type="button" id="grp-confirm-opt-btn" class="px-3.5 py-1 rounded-xl bg-cinnabar hover:bg-cinnabarHover text-white font-black text-xs sm:text-sm shadow-sm flex items-center gap-1 shrink-0 cursor-pointer transition active:scale-95 animate-fade-in">
+                      <i class="fa-solid fa-check text-xs"></i><span>確定</span>
+                    </button>
+                  ` : ""}
+                  <div class="min-w-0 flex-1">
+                    <div class="font-serif font-black text-lg leading-snug">${escapeHtml(opt.idiom)}</div>
+                    ${answered && opt.zhuyin ? `<div class="text-xs opacity-75 mt-0.5">${escapeHtml(opt.zhuyin)}</div>` : ""}
+                  </div>
+                </div>
               `;
             }).join("")}
           </div>
@@ -817,14 +826,20 @@ export default {
             <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-stone-200">
               <div class="flex items-center gap-2 text-sm font-black ${q.isCorrect ? "text-emerald-700" : "text-rose-700"}">
                 <i class="fa-solid ${q.isCorrect ? "fa-circle-check" : "fa-circle-xmark"}"></i>
-                <span>${q.isCorrect ? "答對了！太棒了！" : `正確答案是「${escapeHtml(q.item.Cidioms)}」`}</span>
-                <button type="button" id="grp-quiz-speak-btn" class="ml-1 px-2.5 py-1 rounded-lg bg-white border border-stone-300 text-indigoInk text-xs font-bold cursor-pointer">
-                  <i class="fa-solid fa-volume-high mr-1"></i>朗讀
-                </button>
+                <span>${q.isCorrect
+                  ? (activeSession.currentIndex + 1 >= activeSession.questions.length ? "答對了！即將結算成績..." : "答對了！太棒了！即將自動進入下一題...")
+                  : `正確答案是「${escapeHtml(q.item.Cidioms)}」`}</span>
+                ${!q.isCorrect ? `
+                  <button type="button" id="grp-quiz-speak-btn" class="ml-1 px-2.5 py-1 rounded-lg bg-white border border-stone-300 text-indigoInk text-xs font-bold cursor-pointer">
+                    <i class="fa-solid fa-volume-high mr-1"></i>朗讀
+                  </button>
+                ` : ""}
               </div>
-              <button type="button" id="grp-quiz-next-btn" class="px-5 py-2 rounded-xl bg-cinnabar text-white text-sm font-black btn-storybook cursor-pointer">
-                ${activeSession.currentIndex + 1 >= activeSession.questions.length ? "看結算成績" : "下一題"} <i class="fa-solid fa-arrow-right ml-1"></i>
-              </button>
+              ${!q.isCorrect ? `
+                <button type="button" id="grp-quiz-next-btn" class="px-5 py-2 rounded-xl bg-cinnabar text-white text-sm font-black btn-storybook cursor-pointer">
+                  ${activeSession.currentIndex + 1 >= activeSession.questions.length ? "看結算成績" : "下一題"} <i class="fa-solid fa-arrow-right ml-1"></i>
+                </button>
+              ` : ""}
             </div>
           ` : ""}
         </div>
@@ -972,6 +987,8 @@ export default {
                     <i class="fa-solid fa-print mr-1"></i>列印 A4 成果表
                   </button>
                 </div>
+              ` : ""}
+              ${canCreateNewGroup() ? `
                 <button type="button" id="grp-reset-invite-btn" class="w-full py-2 rounded-xl bg-white hover:bg-stone-100 border border-stone-300 text-indigoInk text-xs font-bold cursor-pointer">
                   <i class="fa-solid fa-rotate mr-1"></i>重設 6 碼邀請碼
                 </button>
@@ -1001,33 +1018,55 @@ export default {
                 目前尚無動態，快去完成今日同卷或抽一張卡搶頭香吧！
               </div>
             ` : `
-              <div class="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
+              <div class="space-y-2 max-h-[540px] overflow-y-auto pr-1">
                 ${feedList.map((ev) => {
                   const cheersMap = ev.cheers || {};
                   const counts = {};
                   Object.values(cheersMap).forEach((k) => { counts[k] = (counts[k] || 0) + 1; });
                   const myKey = cheersMap[uid] || "";
+                  const activeReacts = FEED_REACTION_PRESETS.filter((r) => (counts[r.key] || 0) > 0);
+                  const pickerOpen = openReactionPickerEventId === ev.id;
                   return `
-                    <div class="rounded-2xl bg-[#FAF6EE] border border-[#E5D9C4] p-3.5 space-y-2">
+                    <div class="rounded-2xl bg-[#FAF6EE] border border-[#E5D9C4] px-3.5 py-2.5 space-y-1.5">
                       <div class="flex items-start justify-between gap-2">
                         <div class="text-xs sm:text-sm text-indigoInk leading-relaxed">${renderFeedDescription(ev)}</div>
-                        <span class="text-[11px] text-mutedText shrink-0">${formatRelativeTime(ev.createdAt)}</span>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                          <span class="text-[11px] text-mutedText">${formatRelativeTime(ev.createdAt)}</span>
+                          <button type="button" data-toggle-react-picker="${escapeHtml(ev.id)}" class="w-6 h-6 rounded-full border flex items-center justify-center text-xs transition cursor-pointer ${
+                            pickerOpen
+                              ? "bg-amber-100 border-amber-400 text-amber-900"
+                              : "bg-white/90 hover:bg-amber-50 border-stone-200 text-stone-400 hover:text-indigoInk"
+                          }" title="加上表情符號">
+                            <i class="fa-regular fa-face-smile"></i>
+                          </button>
+                        </div>
                       </div>
-                      <div class="flex flex-wrap items-center gap-1.5">
-                        ${FEED_REACTION_PRESETS.map((r) => {
-                          const cnt = counts[r.key] || 0;
-                          const active = myKey === r.key;
-                          return `
-                            <button type="button" data-feed-react="${escapeHtml(ev.id)}" data-react-key="${r.key}" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition cursor-pointer ${
-                              active
-                                ? "bg-amber-100 border-amber-400 text-amber-950"
-                                : "bg-white hover:bg-stone-100 border-stone-200 text-mutedText"
-                            }">
-                              ${r.icon} ${r.label}${cnt > 0 ? ` <strong class="ml-0.5">${cnt}</strong>` : ""}
-                            </button>
-                          `;
-                        }).join("")}
-                      </div>
+                      ${(activeReacts.length > 0 || pickerOpen) ? `
+                        <div class="flex flex-wrap items-center gap-1">
+                          ${activeReacts.map((r) => {
+                            const cnt = counts[r.key] || 0;
+                            const active = myKey === r.key;
+                            return `
+                              <button type="button" data-feed-react="${escapeHtml(ev.id)}" data-react-key="${r.key}" title="${escapeHtml(r.label)}" class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                                active
+                                  ? "bg-amber-100 border-amber-400 text-amber-950"
+                                  : "bg-white hover:bg-stone-100 border-stone-200 text-indigoInk"
+                              }">
+                                <span>${r.icon}</span><span class="text-[11px] font-black">${cnt}</span>
+                              </button>
+                            `;
+                          }).join("")}
+                          ${pickerOpen ? `
+                            <div class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-white border border-amber-300 shadow-sm animate-fade-in">
+                              ${FEED_REACTION_PRESETS.map((r) => `
+                                <button type="button" data-feed-react="${escapeHtml(ev.id)}" data-react-key="${r.key}" title="${escapeHtml(r.label)}" class="w-6 h-6 rounded-full flex items-center justify-center text-sm hover:scale-110 transition cursor-pointer ${
+                                  myKey === r.key ? "bg-amber-100" : "hover:bg-stone-100"
+                                }">${r.icon}</button>
+                              `).join("")}
+                            </div>
+                          ` : ""}
+                        </div>
+                      ` : ""}
                     </div>
                   `;
                 }).join("")}
@@ -1142,6 +1181,12 @@ export default {
                 const medal = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `#${idx + 1}`;
                 const isMe = m.uid === uid;
                 const alreadySent = Boolean(sentMap[m.uid]);
+                const roleLabel = getMemberRoleLabel(m.role);
+                const roleBadge = roleLabel === "管理人"
+                  ? `<span class="px-1.5 py-0.5 rounded bg-indigoInk text-white text-[10px] font-black">管理人</span>`
+                  : roleLabel === "老師"
+                    ? `<span class="px-1.5 py-0.5 rounded bg-jade text-white text-[10px] font-black">老師</span>`
+                    : "";
                 return `
                   <div class="rounded-2xl border p-3.5 flex flex-wrap items-center justify-between gap-3 ${
                     isMe ? "bg-amber-50/75 border-amber-300" : "bg-[#FAF6EE] border-[#E5D9C4]"
@@ -1152,7 +1197,7 @@ export default {
                       <div class="min-w-0">
                         <div class="flex items-center gap-1.5 flex-wrap">
                           <strong class="text-sm font-black text-indigoInk truncate">${escapeHtml(m.name || m.uid)}</strong>
-                          ${m.role === "leader" ? `<span class="px-1.5 py-0.5 rounded bg-indigoInk text-white text-[10px] font-black">老師／組長</span>` : ""}
+                          ${roleBadge}
                           ${isMe ? `<span class="px-1.5 py-0.5 rounded bg-cinnabar text-white text-[10px] font-black">我</span>` : ""}
                         </div>
                         <div class="text-xs text-mutedText font-bold mt-0.5">
@@ -1471,7 +1516,7 @@ export default {
                               <div class="rounded-xl px-3 py-2 bg-white border border-stone-200 flex items-center justify-between">
                                 <span class="font-black text-indigoInk">${escapeHtml(m.name || m.uid)}</span>
                                 ${r
-                                  ? `<span class="font-bold text-emerald-700">最高 ${r.bestScore} 分（${r.durationSec}秒・${r.attempts}次）</span>`
+                                  ? `<span class="font-bold text-emerald-700">最高 ${r.bestScore} 分（作答 ${r.attempts} 次）</span>`
                                   : `<span class="font-bold text-stone-400">尚未作答</span>`}
                               </div>
                             `;
@@ -2153,11 +2198,14 @@ export default {
             window.location.hash = "home";
             return;
           }
+          if (activeGroupId) {
+            await syncMyMemberProfileInGroup(activeGroupId, db).catch(() => {});
+          }
           const roleToast = nextRole === "student"
             ? "🎒 已購學生（限加 1 群、無建組與管理按鈕）"
             : nextRole === "teacher"
-              ? "👩‍🏫 老師（不可開新群、可管理所屬小組與出題）"
-              : "👑 管理者（可建立新群＋完整管理權限）";
+              ? "👩‍🏫 老師（不可開新群、不可重設邀請碼、可管理小組與出題）"
+              : "👑 管理人（可建立新群＋重設邀請碼＋完整管理權限）";
           window.showToast?.(`已切換預覽視角：${roleToast}`, "info");
           renderPage();
         };
@@ -2239,25 +2287,52 @@ export default {
         };
       });
 
-      // 內建挑戰測驗器事件
-      container.querySelectorAll("[data-grp-opt]").forEach((btn) => {
-        btn.onclick = () => {
+      // 內建挑戰測驗器事件（先選取、選項旁出現「確定」按鈕再送出）
+      container.querySelectorAll("[data-grp-opt]").forEach((optEl) => {
+        optEl.onclick = (e) => {
+          if (e.target.closest("#grp-confirm-opt-btn")) return;
           if (!activeSession || activeSession.finished) return;
           const q = activeSession.questions[activeSession.currentIndex];
           if (q.selectedId !== null) return;
-          const picked = btn.getAttribute("data-grp-opt");
-          q.selectedId = picked;
-          q.isCorrect = picked === q.item._idKey;
-          if (q.isCorrect) window.SoundFX?.playCorrect?.();
-          else window.SoundFX?.playWrong?.();
+          const picked = optEl.getAttribute("data-grp-opt");
+          if (q.pendingId === picked) return;
+          q.pendingId = picked;
+          window.SoundFX?.playTap?.();
           renderPage();
         };
+      });
+      container.querySelector("#grp-confirm-opt-btn")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (!activeSession || activeSession.finished) return;
+        const q = activeSession.questions[activeSession.currentIndex];
+        if (q.selectedId !== null || !q.pendingId) return;
+        q.selectedId = q.pendingId;
+        q.isCorrect = q.selectedId === q.item._idKey;
+        if (q.isCorrect) {
+          window.SoundFX?.playCorrect?.();
+          renderPage();
+          clearAutoNextTimer();
+          this._autoNextTimer = setTimeout(async () => {
+            this._autoNextTimer = null;
+            if (!activeSession || activeSession.finished) return;
+            if (activeSession.currentIndex + 1 >= activeSession.questions.length) {
+              await finishGroupQuizSession();
+            } else {
+              activeSession.currentIndex += 1;
+              renderPage();
+            }
+          }, 750);
+        } else {
+          window.SoundFX?.playWrong?.();
+          renderPage();
+        }
       });
       container.querySelector("#grp-quiz-speak-btn")?.addEventListener("click", () => {
         const q = activeSession?.questions?.[activeSession.currentIndex];
         if (q?.item?.Cidioms) speakZhTW(q.item.Cidioms);
       });
       container.querySelector("#grp-quiz-next-btn")?.addEventListener("click", async () => {
+        clearAutoNextTimer();
         if (!activeSession) return;
         if (activeSession.currentIndex + 1 >= activeSession.questions.length) {
           await finishGroupQuizSession();
@@ -2267,12 +2342,12 @@ export default {
         }
       });
       container.querySelector("#grp-quiz-abort-btn")?.addEventListener("click", () => {
-        stopQuizTimer();
+        clearAutoNextTimer();
         activeSession = null;
         renderPage();
       });
       container.querySelector("#grp-quiz-close-btn")?.addEventListener("click", () => {
-        stopQuizTimer();
+        clearAutoNextTimer();
         activeSession = null;
         renderPage();
       });
@@ -2293,11 +2368,21 @@ export default {
         };
       });
 
-      // 動態貼圖反應
+      // 動態表情符號反應（LINE 風格：點笑臉展開、點表情即堆疊並收合）
+      container.querySelectorAll("[data-toggle-react-picker]").forEach((btn) => {
+        btn.onclick = () => {
+          window.SoundFX?.playTap?.();
+          const eid = btn.getAttribute("data-toggle-react-picker");
+          openReactionPickerEventId = openReactionPickerEventId === eid ? null : eid;
+          renderPage();
+        };
+      });
       container.querySelectorAll("[data-feed-react]").forEach((btn) => {
         btn.onclick = async () => {
           window.SoundFX?.playTap?.();
+          openReactionPickerEventId = null;
           await toggleFeedReaction(activeGroupId, btn.getAttribute("data-feed-react"), btn.getAttribute("data-react-key"), db);
+          renderPage();
         };
       });
 
@@ -2854,9 +2939,9 @@ export default {
       this._unsubStore();
       this._unsubStore = null;
     }
-    if (this._quizTimer) {
-      clearInterval(this._quizTimer);
-      this._quizTimer = null;
+    if (this._autoNextTimer) {
+      clearTimeout(this._autoNextTimer);
+      this._autoNextTimer = null;
     }
   }
 };

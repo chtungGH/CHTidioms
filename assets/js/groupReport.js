@@ -3,7 +3,7 @@
 // 嚴格遵守規則：報表中所有成語清單絕不輸出解釋與例句
 
 import { escapeHtml } from "./firebaseConfig.js";
-import { getTaipeiTodayKey, getTaipeiWeekKey, getTaipeiMonthKey } from "./groupStore.js?v=20261209b";
+import { getTaipeiTodayKey, getTaipeiWeekKey, getTaipeiMonthKey } from "./groupStore.js?v=20261209c";
 
 function csvCell(val) {
   const s = String(val ?? "").replace(/"/g, '""');
@@ -57,7 +57,7 @@ export function exportGroupCsv({
     return [
       m.name || m.uid,
       m.uid,
-      m.role === "leader" ? "老師／組長" : "組員",
+      m.role === "admin" ? "管理人" : (m.role === "teacher" || m.role === "leader" ? "老師" : "組員"),
       Number(wk.answered || 0),
       Number(wk.correct || 0),
       calcAccuracy(wk.correct, wk.answered),
@@ -175,7 +175,7 @@ export function printGroupReportA4({
         return `
           <tr>
             <td class="num">${idx + 1}</td>
-            <td><strong>${escapeHtml(m.name || m.uid)}</strong>${m.role === "leader" ? "（老師／組長）" : ""}</td>
+            <td><strong>${escapeHtml(m.name || m.uid)}</strong>${m.role === "admin" ? "（管理人）" : (m.role === "teacher" || m.role === "leader" ? "（老師）" : "")}</td>
             <td class="num">${Number(wk.answered || 0)} 題</td>
             <td class="num">${calcAccuracy(wk.correct, wk.answered)}</td>
             <td class="num">${Number(wk.points || 0)} 點</td>

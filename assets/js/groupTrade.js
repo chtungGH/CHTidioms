@@ -13,7 +13,7 @@ import {
   saveSandboxRootForTrade,
   pushGroupFeed,
   updateMemberWishlist
-} from "./groupStore.js?v=20261209b";
+} from "./groupStore.js?v=20261209c";
 
 export const MAX_DAILY_TRADES = 3;
 export const MAX_DAILY_GIFTS = 5;
