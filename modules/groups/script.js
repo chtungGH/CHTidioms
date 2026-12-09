@@ -17,11 +17,15 @@ import { isTrialMode, openUpgradeGate } from "../../assets/js/accessGate.js";
 import { fetchVersionedData } from "../../assets/js/localCache.js";
 import { getHeroBannerUrl } from "../../assets/js/themes.js?v=20261208g";
 import {
+  MAX_BATCH_GROUPS,
+  MAX_ITEMS_PER_BATCH,
   loadSharedIdiomBank,
   fetchIdiomDetailsOnDemand,
   parseBulkIdiomText,
   loadIdiomMasteryState,
+  isDefaultCustomBatch,
   createBatchGroup,
+  deleteBatchGroup,
   addIdiomsBulkToActiveBatch,
   saveMasteryConfig
 } from "../../assets/js/idiomMastery.js";
@@ -273,11 +277,160 @@ export default {
     };
 
     /**
+     * 當學員個人自訂題庫已滿 10 組時，彈出友善選擇視窗（合併現有題庫／取代舊題庫／前往管理題庫）
+     */
+    const openLibraryFullImportModal = ({ uid, cfg, cleanName, validIds }) => {
+      document.getElementById("cht-grp-lib-full-modal")?.remove();
+      const batches = Array.isArray(cfg?.batches) ? cfg.batches : [];
+
+      const modal = document.createElement("div");
+      modal.id = "cht-grp-lib-full-modal";
+      modal.className = "fixed inset-0 z-[135] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in";
+      modal.innerHTML = `
+        <div class="w-full max-w-lg rounded-3xl bg-[#FBF6EC] border-2 border-amber-300 shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+          <div class="px-5 py-4 bg-white border-b border-stone-200 flex items-start justify-between gap-3">
+            <div>
+              <div class="text-xs font-black text-amber-800 flex items-center gap-1.5">
+                <i class="fa-solid fa-layer-group"></i> 個人自訂題庫已達上限（${batches.length} / ${MAX_BATCH_GROUPS} 組）
+              </div>
+              <h3 class="font-serif font-black text-lg text-indigoInk mt-0.5">
+                要如何匯入「${escapeHtml(cleanName)}」（${validIds.length} 則）？
+              </h3>
+              <p class="text-xs text-mutedText mt-0.5">
+                可直接「合併加入」或「取代」下方任一組舊題庫，或前往個人資料整理題庫。
+              </p>
+            </div>
+            <button type="button" id="grp-lib-full-close" class="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center cursor-pointer shrink-0">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+
+          <div class="p-4 overflow-y-auto space-y-2 flex-1">
+            ${batches.map((b) => {
+              const isDef = isDefaultCustomBatch(cfg, b.id);
+              const curLen = Array.isArray(b.ids) ? b.ids.length : 0;
+              const isCapFull = curLen >= MAX_ITEMS_PER_BATCH;
+              return `
+                <div class="rounded-2xl bg-white border border-[#E5D9C4] p-3 flex flex-wrap items-center justify-between gap-2">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <strong class="text-sm font-black text-indigoInk truncate">${escapeHtml(b.name || "自訂題庫")}</strong>
+                      ${isDef ? `<span class="px-1.5 py-0.5 rounded bg-stone-100 border border-stone-200 text-[10px] font-black text-mutedText">預設</span>` : ""}
+                    </div>
+                    <div class="text-[11px] font-bold ${isCapFull ? "text-cinnabar" : "text-mutedText"} mt-0.5">
+                      目前 ${curLen} / ${MAX_ITEMS_PER_BATCH} 則成語${isCapFull ? "（已滿）" : ""}
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" data-lib-merge="${escapeHtml(b.id)}" ${isCapFull ? "disabled" : ""} class="px-2.5 py-1.5 rounded-xl text-xs font-black border transition ${
+                      isCapFull
+                        ? "bg-stone-100 text-stone-400 border-stone-200 cursor-not-allowed"
+                        : "bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-900 cursor-pointer"
+                    }">
+                      ➕ 合併加入
+                    </button>
+                    ${!isDef ? `
+                      <button type="button" data-lib-replace="${escapeHtml(b.id)}" class="px-2.5 py-1.5 rounded-xl text-xs font-black bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 transition cursor-pointer">
+                        🔄 取代這組
+                      </button>
+                    ` : ""}
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+
+          <div class="px-5 py-3.5 bg-white border-t border-stone-200 flex flex-wrap items-center justify-between gap-2">
+            <button type="button" id="grp-lib-full-goto-profile" class="px-4 py-2 rounded-xl bg-indigoInk hover:opacity-95 text-white text-xs font-black cursor-pointer">
+              <i class="fa-solid fa-folder-open mr-1"></i>前往「個人資料」管理題庫
+            </button>
+            <button type="button" id="grp-lib-full-cancel" class="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-indigoInk text-xs font-bold cursor-pointer">
+              先不匯入
+            </button>
+          </div>
+        </div>
+      `;
+
+      const closeModal = () => modal.remove();
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) closeModal();
+      });
+      modal.querySelector("#grp-lib-full-close")?.addEventListener("click", closeModal);
+      modal.querySelector("#grp-lib-full-cancel")?.addEventListener("click", closeModal);
+      modal.querySelector("#grp-lib-full-goto-profile")?.addEventListener("click", () => {
+        closeModal();
+        window.location.hash = "profile";
+      });
+
+      // 合併加入指定現有題庫
+      modal.querySelectorAll("[data-lib-merge]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const targetId = btn.getAttribute("data-lib-merge");
+          const target = batches.find((x) => x.id === targetId);
+          if (!target) return;
+          try {
+            const added = addIdiomsBulkToActiveBatch(fullBank, {}, cfg, validIds, target.id);
+            await saveMasteryConfig(uid, db, added.config);
+            myPersonalBatches = added.config.batches || [];
+            closeModal();
+            window.SoundFX?.playVictory?.();
+            const fullHint = added.skippedFullIds?.length > 0
+              ? `（另有 ${added.skippedFullIds.length} 則因單庫 100 則上限未加入）`
+              : "";
+            window.showToast?.(
+              `📥 已合併至「${target.name}」（新增 ${added.addedIds.length} 則成語）${fullHint}！`,
+              "success"
+            );
+            renderPage();
+          } catch (err) {
+            window.showToast?.(err?.message || "合併題庫失敗", "error");
+          }
+        });
+      });
+
+      // 取代指定舊題庫（刪舊建新並匯入）
+      modal.querySelectorAll("[data-lib-replace]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const targetId = btn.getAttribute("data-lib-replace");
+          const target = batches.find((x) => x.id === targetId);
+          if (!target) return;
+          if (!window.confirm(`確定要用「${cleanName}」取代舊題庫「${target.name}」（原本 ${target.ids?.length || 0} 則）嗎？`)) return;
+          try {
+            const delRes = deleteBatchGroup(cfg, target.id);
+            if (!delRes.ok) {
+              window.showToast?.("預設題庫受保護無法取代，請改選其他題庫或使用「合併加入」。", "warn");
+              return;
+            }
+            const created = createBatchGroup(delRes.config, { name: cleanName });
+            if (!created.ok) {
+              window.showToast?.("建立新題庫失敗，請稍後再試。", "error");
+              return;
+            }
+            const added = addIdiomsBulkToActiveBatch(fullBank, {}, created.config, validIds, created.batch.id);
+            await saveMasteryConfig(uid, db, added.config);
+            myPersonalBatches = added.config.batches || [];
+            closeModal();
+            window.SoundFX?.playVictory?.();
+            window.showToast?.(
+              `🔄 已用「${cleanName}」（${added.addedIds.length} 則成語）取代「${target.name}」！現在去測驗大廳就能直接練習囉！`,
+              "success"
+            );
+            renderPage();
+          } catch (err) {
+            window.showToast?.(err?.message || "取代題庫失敗", "error");
+          }
+        });
+      });
+
+      document.body.appendChild(modal);
+    };
+
+    /**
      * 將小組共享題庫或老師任務一鍵匯入學員自己的「個人自訂題庫」
      */
     const importIdiomsToMyCustomLibrary = async (packTitle, idiomIds = []) => {
       const uid = getUid();
-      const validIds = [...new Set((idiomIds || []).filter((id) => idiomMap.has(id)))].slice(0, 100);
+      const validIds = [...new Set((idiomIds || []).filter((id) => idiomMap.has(id)))].slice(0, MAX_ITEMS_PER_BATCH);
       if (validIds.length === 0) {
         window.showToast?.("此題庫內沒有可匯入的成語資料", "warn");
         return;
@@ -291,7 +444,7 @@ export default {
         if (!targetBatch) {
           const created = createBatchGroup(cfg, { name: cleanName });
           if (!created.ok) {
-            window.showToast?.("你的個人自訂題庫已達上限（10 組），請先至「個人資料 → 題庫設定」刪除 1 組後再匯入！", "warn");
+            openLibraryFullImportModal({ uid, cfg, cleanName, validIds });
             return;
           }
           cfg = created.config;
@@ -2931,6 +3084,7 @@ export default {
 
   destroy: function () {
     document.getElementById("cht-grp-card-action-modal")?.remove();
+    document.getElementById("cht-grp-lib-full-modal")?.remove();
     if (typeof this._unsubGroup === "function") {
       this._unsubGroup();
       this._unsubGroup = null;
