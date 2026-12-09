@@ -210,11 +210,17 @@ html[data-theme="sakura"] .btn-storybook:active {
 /* 單層導覽書籤底線 */
 .desktop-nav-btn {
   position: relative;
-  padding: 0.5rem 0.85rem;
+  padding: 0.45rem 0.5rem;
   font-weight: 700;
   color: #6B6258;
   border-radius: 0.65rem;
   transition: color 0.18s ease, background-color 0.18s ease;
+}
+
+@media (min-width: 1180px) {
+  .desktop-nav-btn {
+    padding: 0.5rem 0.85rem;
+  }
 }
 
 .desktop-nav-btn:hover {

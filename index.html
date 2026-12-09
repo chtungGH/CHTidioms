@@ -51,29 +51,29 @@
       }
     };
   </script>
-  <link rel="stylesheet" href="./assets/css/theme.css?v=20261208a" />
+  <link rel="stylesheet" href="./assets/css/theme.css?v=20261209d" />
 </head>
 <body class="min-h-screen flex flex-col selection:bg-indigoInk selection:text-white">
 
   <!-- ==================== 單層繪本書院頂部導覽列 ==================== -->
   <header class="sticky top-0 z-40 backdrop-blur-md academy-header">
-    <div class="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-3">
+    <div class="max-w-6xl mx-auto px-3 sm:px-5 lg:px-6 h-16 flex items-center justify-between gap-2 lg:gap-3">
       <!-- 左側：朱紅落款印章 Logo -->
-      <button type="button" id="brand-home-btn" class="flex items-center gap-2.5 text-left cursor-pointer group shrink-0">
+      <button type="button" id="brand-home-btn" class="flex items-center gap-2 sm:gap-2.5 text-left cursor-pointer group shrink-0">
         <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-cinnabar text-white flex items-center justify-center shadow-sm border border-cinnabarHover/40 shrink-0 group-hover:rotate-[-3deg] transition-transform">
           <span class="font-serif font-black text-base sm:text-lg tracking-tighter">文豪</span>
         </div>
         <div>
-          <div class="font-serif font-black text-base sm:text-lg text-indigoInk tracking-wide leading-tight" data-theme-copy="app.title">成語文豪學院</div>
-          <p class="text-[11px] text-mutedText hidden sm:block leading-tight mt-0.5">分級成語素養互動學習平台</p>
+          <div class="font-serif font-black text-base sm:text-lg text-indigoInk tracking-wide leading-tight whitespace-nowrap" data-theme-copy="app.title">成語文豪學院</div>
+          <p class="text-[11px] text-mutedText hidden xl:block leading-tight mt-0.5">分級成語素養互動學習平台</p>
         </div>
       </button>
 
       <!-- 中央：單列主導覽書籤（由 router.js 動態渲染） -->
-      <nav id="desktop-nav-menu" class="hidden md:flex items-center gap-0.5" aria-label="主導覽"></nav>
+      <nav id="desktop-nav-menu" class="hidden md:flex items-center gap-0.5 min-w-0" aria-label="主導覽"></nav>
 
       <!-- 右側：點數膠囊 ＋ 貓咪小書生頭像設定選單 -->
-      <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
         <div class="flex items-center gap-1.5 bg-[#FFFDF9] border border-[#E5D9C4] px-2.5 sm:px-3 py-1.5 rounded-full text-xs shadow-sm">
           <i class="fa-solid fa-coins text-gilded"></i>
           <strong id="top-bind-points" class="font-black text-indigoInk text-sm leading-none" data-bind="user.points">0</strong>
@@ -86,13 +86,13 @@
             id="avatar-menu-btn"
             aria-expanded="false"
             aria-haspopup="true"
-            class="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full bg-[#FFFDF9] border border-[#E5D9C4] hover:border-indigoInk/40 transition shadow-sm cursor-pointer"
+            class="flex items-center gap-1.5 sm:gap-2 pl-1 pr-2 sm:pr-2.5 py-1 rounded-full bg-[#FFFDF9] border border-[#E5D9C4] hover:border-indigoInk/40 transition shadow-sm cursor-pointer"
           >
             <span class="relative shrink-0">
               <img id="top-avatar-img" src="./assets/img/storybook/mascot-avatar.jpg" alt="學員頭像" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='./assets/img/storybook/mascot-avatar.jpg';}" class="w-7 h-7 rounded-full object-cover border border-amber-300" />
               <span id="top-mute-dot" class="hidden absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-cinnabar border-2 border-white" title="目前已靜音"></span>
             </span>
-            <span id="top-avatar-label" class="text-xs font-black text-indigoInk hidden sm:inline max-w-[112px] truncate" data-bind="user.name">試用學員</span>
+            <span id="top-avatar-label" class="text-xs font-black text-indigoInk hidden lg:inline max-w-[92px] xl:max-w-[112px] truncate" data-bind="user.name">試用學員</span>
             <i class="fa-solid fa-chevron-down text-[10px] text-mutedText"></i>
           </button>
 
@@ -414,6 +414,6 @@
   </script>
 
   <!-- SPA 模組化路由器 -->
-  <script type="module" src="./assets/js/router.js?v=20261209c"></script>
+  <script type="module" src="./assets/js/router.js?v=20261209d"></script>
 </body>
 </html>

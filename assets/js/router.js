@@ -146,9 +146,10 @@ function renderNav() {
     desktopNav.innerHTML = navModules.map((mod) => {
       const locked = isModuleLocked(mod);
       return `
-      <button type="button" class="desktop-nav-btn flex items-center gap-1.5 text-sm whitespace-nowrap cursor-pointer ${locked ? "opacity-55 !text-stone-400 hover:!text-stone-500" : ""}" data-id="${mod.id}" data-locked="${locked ? "true" : "false"}" ${locked ? `title="共學小組方案專屬（未開通），點擊查看功能介紹"` : ""}>
+      <button type="button" class="desktop-nav-btn flex items-center gap-1 xl:gap-1.5 text-[13px] xl:text-sm whitespace-nowrap cursor-pointer ${locked ? "opacity-55 !text-stone-400 hover:!text-stone-500" : ""}" data-id="${mod.id}" data-locked="${locked ? "true" : "false"}" ${locked ? `title="共學小組方案專屬（未開通），點擊查看功能介紹"` : ""}>
         <i class="fa-solid ${mod.icon} text-xs opacity-80"></i>
-        <span>${mod.name}</span>
+        <span class="hidden lg:inline">${mod.name}</span>
+        <span class="lg:hidden">${mod.shortName || mod.name}</span>
         ${locked ? `<i class="fa-solid fa-lock text-[10px] opacity-80" aria-label="未開通"></i>` : ""}
       </button>
     `;
