@@ -699,9 +699,9 @@ export default {
             <div class="flex flex-wrap items-center gap-2 mb-2.5">
               <span class="seal-stamp px-2.5 py-0.5 text-[11px]">共學書社</span>
               ${activeGroupData ? `
-                <span class="text-xs font-black px-2.5 py-0.5 rounded-full bg-white/85 border border-[#E2D5BE] text-indigoInk">
+                <button type="button" id="grp-jump-members-btn" class="text-xs font-black px-2.5 py-0.5 rounded-full bg-white/85 hover:bg-white border border-[#E2D5BE] text-indigoInk cursor-pointer transition" title="查看小組成員清單">
                   <i class="fa-solid fa-users mr-1 text-jade"></i>${memberCount} 位夥伴
-                </span>
+                </button>
                 ${inviteCode ? `
                   <button type="button" id="grp-copy-invite-top" class="text-xs font-mono font-black px-2.5 py-0.5 rounded-full bg-amber-100/90 hover:bg-amber-200 border border-amber-300 text-amber-950 cursor-pointer transition" title="點擊複製 6 碼邀請碼">
                     邀請碼：${escapeHtml(inviteCode)} <i class="fa-regular fa-copy ml-1"></i>
@@ -1029,6 +1029,24 @@ export default {
         .sort((a, b) => b.correct - a.correct)
         .slice(0, 5);
 
+      const roleRankOrder = (role) => {
+        const lbl = getMemberRoleLabel(role);
+        if (lbl === "管理人") return 0;
+        if (lbl === "老師") return 1;
+        return 2;
+      };
+      const sortedMembers = Object.values(members).sort((a, b) => {
+        const ro = roleRankOrder(a.role) - roleRankOrder(b.role);
+        if (ro !== 0) return ro;
+        return Number(a.joinedAt || 0) - Number(b.joinedAt || 0);
+      });
+      const formatJoinedShort = (ts) => {
+        const n = Number(ts || 0);
+        if (!n) return "";
+        const d = new Date(n);
+        return `${d.getMonth() + 1}/${d.getDate()} 加入`;
+      };
+
       return `
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <!-- 左側：組長公告 + 本週全組共同目標 -->
@@ -1152,79 +1170,135 @@ export default {
             </div>
           </div>
 
-          <!-- 右側：即時動態播報牆 -->
-          <div class="lg:col-span-7 academy-card p-5 space-y-4">
-            <div class="flex items-center justify-between gap-2 pb-2 border-b border-stone-200">
-              <div>
-                <h2 class="font-serif font-black text-base sm:text-lg text-indigoInk flex items-center gap-2">
-                  <i class="fa-solid fa-tower-broadcast text-cinnabar"></i> 即時學習動態播報
-                </h2>
-                <p class="text-[11px] text-mutedText">自動播報抽中稀有卡、小考高分、每日同卷、換卡成交與隊友加油</p>
+          <!-- 右側：即時動態播報牆 + 小組成員清單 -->
+          <div class="lg:col-span-7 space-y-5">
+            <div class="academy-card p-5 space-y-4">
+              <div class="flex items-center justify-between gap-2 pb-2 border-b border-stone-200">
+                <div>
+                  <h2 class="font-serif font-black text-base sm:text-lg text-indigoInk flex items-center gap-2">
+                    <i class="fa-solid fa-tower-broadcast text-cinnabar"></i> 即時學習動態播報
+                  </h2>
+                  <p class="text-[11px] text-mutedText">自動播報抽中稀有卡、小考高分、每日同卷、換卡成交與隊友加油</p>
+                </div>
+                <span class="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-black">
+                  ● 即時同步
+                </span>
               </div>
-              <span class="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-black">
-                ● 即時同步
-              </span>
+
+              ${feedList.length === 0 ? `
+                <div class="py-10 text-center text-mutedText text-sm font-bold">
+                  目前尚無動態，快去完成今日同卷或抽一張卡搶頭香吧！
+                </div>
+              ` : `
+                <div class="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+                  ${feedList.map((ev) => {
+                    const cheersMap = ev.cheers || {};
+                    const counts = {};
+                    Object.values(cheersMap).forEach((k) => { counts[k] = (counts[k] || 0) + 1; });
+                    const myKey = cheersMap[uid] || "";
+                    const activeReacts = FEED_REACTION_PRESETS.filter((r) => (counts[r.key] || 0) > 0);
+                    const pickerOpen = openReactionPickerEventId === ev.id;
+                    return `
+                      <div class="rounded-2xl bg-[#FAF6EE] border border-[#E5D9C4] px-3.5 py-2.5 space-y-1.5">
+                        <div class="flex items-start justify-between gap-2">
+                          <div class="text-xs sm:text-sm text-indigoInk leading-relaxed">${renderFeedDescription(ev)}</div>
+                          <div class="flex items-center gap-1.5 shrink-0">
+                            <span class="text-[11px] text-mutedText">${formatRelativeTime(ev.createdAt)}</span>
+                            <button type="button" data-toggle-react-picker="${escapeHtml(ev.id)}" class="w-6 h-6 rounded-full border flex items-center justify-center text-xs transition cursor-pointer ${
+                              pickerOpen
+                                ? "bg-amber-100 border-amber-400 text-amber-900"
+                                : "bg-white/90 hover:bg-amber-50 border-stone-200 text-stone-400 hover:text-indigoInk"
+                            }" title="加上表情符號">
+                              <i class="fa-regular fa-face-smile"></i>
+                            </button>
+                          </div>
+                        </div>
+                        ${(activeReacts.length > 0 || pickerOpen) ? `
+                          <div class="flex flex-wrap items-center gap-1">
+                            ${activeReacts.map((r) => {
+                              const cnt = counts[r.key] || 0;
+                              const active = myKey === r.key;
+                              return `
+                                <button type="button" data-feed-react="${escapeHtml(ev.id)}" data-react-key="${r.key}" title="${escapeHtml(r.label)}" class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                                  active
+                                    ? "bg-amber-100 border-amber-400 text-amber-950"
+                                    : "bg-white hover:bg-stone-100 border-stone-200 text-indigoInk"
+                                }">
+                                  <span>${r.icon}</span><span class="text-[11px] font-black">${cnt}</span>
+                                </button>
+                              `;
+                            }).join("")}
+                            ${pickerOpen ? `
+                              <div class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-white border border-amber-300 shadow-sm animate-fade-in">
+                                ${FEED_REACTION_PRESETS.map((r) => `
+                                  <button type="button" data-feed-react="${escapeHtml(ev.id)}" data-react-key="${r.key}" title="${escapeHtml(r.label)}" class="w-6 h-6 rounded-full flex items-center justify-center text-sm hover:scale-110 transition cursor-pointer ${
+                                    myKey === r.key ? "bg-amber-100" : "hover:bg-stone-100"
+                                  }">${r.icon}</button>
+                                `).join("")}
+                              </div>
+                            ` : ""}
+                          </div>
+                        ` : ""}
+                      </div>
+                    `;
+                  }).join("")}
+                </div>
+              `}
             </div>
 
-            ${feedList.length === 0 ? `
-              <div class="py-12 text-center text-mutedText text-sm font-bold">
-                目前尚無動態，快去完成今日同卷或抽一張卡搶頭香吧！
+            <!-- 小組成員清單 -->
+            <div id="grp-members-card" class="academy-card p-5 space-y-3.5">
+              <div class="flex items-center justify-between gap-2 pb-2 border-b border-stone-200">
+                <div>
+                  <h2 class="font-serif font-black text-base sm:text-lg text-indigoInk flex items-center gap-2">
+                    <i class="fa-solid fa-users text-jade"></i> 小組成員清單
+                  </h2>
+                  <p class="text-[11px] text-mutedText">依管理人、老師與組員排列，一眼查看所有共學夥伴</p>
+                </div>
+                <span class="px-2.5 py-1 rounded-full bg-[#FAF6EE] border border-[#E5D9C4] text-indigoInk text-xs font-black">
+                  共 ${sortedMembers.length} / 30 人
+                </span>
               </div>
-            ` : `
-              <div class="space-y-2 max-h-[540px] overflow-y-auto pr-1">
-                ${feedList.map((ev) => {
-                  const cheersMap = ev.cheers || {};
-                  const counts = {};
-                  Object.values(cheersMap).forEach((k) => { counts[k] = (counts[k] || 0) + 1; });
-                  const myKey = cheersMap[uid] || "";
-                  const activeReacts = FEED_REACTION_PRESETS.filter((r) => (counts[r.key] || 0) > 0);
-                  const pickerOpen = openReactionPickerEventId === ev.id;
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[340px] overflow-y-auto pr-1">
+                ${sortedMembers.map((m) => {
+                  const isMe = m.uid === uid;
+                  const roleLabel = getMemberRoleLabel(m.role);
+                  const roleBadge = roleLabel === "管理人"
+                    ? `<span class="px-1.5 py-0.5 rounded bg-indigoInk text-white text-[10px] font-black">管理人</span>`
+                    : roleLabel === "老師"
+                      ? `<span class="px-1.5 py-0.5 rounded bg-jade text-white text-[10px] font-black">老師</span>`
+                      : `<span class="px-1.5 py-0.5 rounded bg-stone-200 text-stone-700 text-[10px] font-bold">組員</span>`;
+                  const wkAnswered = Number(wk.byMember?.[m.uid]?.answered || 0);
+                  const joinedStr = formatJoinedShort(m.joinedAt);
+                  const canKickTarget = isLeader() && !isMe && (canCreateNewGroup() || roleLabel !== "管理人");
                   return `
-                    <div class="rounded-2xl bg-[#FAF6EE] border border-[#E5D9C4] px-3.5 py-2.5 space-y-1.5">
-                      <div class="flex items-start justify-between gap-2">
-                        <div class="text-xs sm:text-sm text-indigoInk leading-relaxed">${renderFeedDescription(ev)}</div>
-                        <div class="flex items-center gap-1.5 shrink-0">
-                          <span class="text-[11px] text-mutedText">${formatRelativeTime(ev.createdAt)}</span>
-                          <button type="button" data-toggle-react-picker="${escapeHtml(ev.id)}" class="w-6 h-6 rounded-full border flex items-center justify-center text-xs transition cursor-pointer ${
-                            pickerOpen
-                              ? "bg-amber-100 border-amber-400 text-amber-900"
-                              : "bg-white/90 hover:bg-amber-50 border-stone-200 text-stone-400 hover:text-indigoInk"
-                          }" title="加上表情符號">
-                            <i class="fa-regular fa-face-smile"></i>
-                          </button>
+                    <div class="rounded-2xl border px-3 py-2.5 flex items-center justify-between gap-2.5 ${
+                      isMe ? "bg-amber-50/75 border-amber-300" : "bg-[#FAF6EE] border-[#E5D9C4]"
+                    }">
+                      <div class="flex items-center gap-2.5 min-w-0">
+                        <img src="${escapeHtml(normalizeAvatar(m.avatarUrl))}" alt="${escapeHtml(m.name || m.uid)}" onerror="this.src='${DEFAULT_AVATAR}'" class="w-9 h-9 rounded-full object-cover border border-amber-300 shrink-0" />
+                        <div class="min-w-0">
+                          <div class="flex items-center gap-1 flex-wrap">
+                            <strong class="text-xs sm:text-sm font-black text-indigoInk truncate">${escapeHtml(m.name || m.uid)}</strong>
+                            ${roleBadge}
+                            ${isMe ? `<span class="px-1.5 py-0.5 rounded bg-cinnabar text-white text-[10px] font-black">我</span>` : ""}
+                          </div>
+                          <div class="text-[11px] text-mutedText font-bold mt-0.5">
+                            本週 <strong class="text-indigoInk">${wkAnswered}</strong> 題${joinedStr ? ` ｜ ${escapeHtml(joinedStr)}` : ""}
+                          </div>
                         </div>
                       </div>
-                      ${(activeReacts.length > 0 || pickerOpen) ? `
-                        <div class="flex flex-wrap items-center gap-1">
-                          ${activeReacts.map((r) => {
-                            const cnt = counts[r.key] || 0;
-                            const active = myKey === r.key;
-                            return `
-                              <button type="button" data-feed-react="${escapeHtml(ev.id)}" data-react-key="${r.key}" title="${escapeHtml(r.label)}" class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-xs font-bold border transition cursor-pointer ${
-                                active
-                                  ? "bg-amber-100 border-amber-400 text-amber-950"
-                                  : "bg-white hover:bg-stone-100 border-stone-200 text-indigoInk"
-                              }">
-                                <span>${r.icon}</span><span class="text-[11px] font-black">${cnt}</span>
-                              </button>
-                            `;
-                          }).join("")}
-                          ${pickerOpen ? `
-                            <div class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-white border border-amber-300 shadow-sm animate-fade-in">
-                              ${FEED_REACTION_PRESETS.map((r) => `
-                                <button type="button" data-feed-react="${escapeHtml(ev.id)}" data-react-key="${r.key}" title="${escapeHtml(r.label)}" class="w-6 h-6 rounded-full flex items-center justify-center text-sm hover:scale-110 transition cursor-pointer ${
-                                  myKey === r.key ? "bg-amber-100" : "hover:bg-stone-100"
-                                }">${r.icon}</button>
-                              `).join("")}
-                            </div>
-                          ` : ""}
-                        </div>
+                      ${canKickTarget ? `
+                        <button type="button" data-kick-member="${escapeHtml(m.uid)}" data-kick-name="${escapeHtml(m.name || m.uid)}" class="px-2 py-1.5 rounded-xl bg-white hover:bg-rose-50 border border-stone-200 text-stone-400 hover:text-rose-700 text-xs cursor-pointer shrink-0" title="移出組員">
+                          <i class="fa-solid fa-user-minus"></i>
+                        </button>
                       ` : ""}
                     </div>
                   `;
                 }).join("")}
               </div>
-            `}
+            </div>
           </div>
         </div>
       `;
@@ -2374,6 +2448,15 @@ export default {
       container.querySelector("#grp-seed-teammates-rank-btn")?.addEventListener("click", triggerSeedTeammates);
       container.querySelector("#grp-goto-cards-btn")?.addEventListener("click", () => {
         window.location.hash = "cards";
+      });
+
+      // 點擊 Hero「X 位夥伴」直接跳至小組成員清單
+      container.querySelector("#grp-jump-members-btn")?.addEventListener("click", () => {
+        if (activeTab !== "overview") {
+          activeTab = "overview";
+          renderPage();
+        }
+        container.querySelector("#grp-members-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
       });
 
       // 複製邀請碼
