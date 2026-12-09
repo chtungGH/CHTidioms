@@ -94,19 +94,27 @@ function getServerNowMsSync() {
 async function getServerNowMs(db) {
   if (!db) return Date.now();
   attachServerOffsetWatcher(db);
-  if (serverOffsetReady) return getServerNowMsSync();
+  if (serverOffsetReady && serverTimeOffsetMs !== 0) return getServerNowMsSync();
   try {
-    const snap = await Promise.race([
-      db.ref(".info/serverTimeOffset").once("value"),
-      new Promise((resolve) => setTimeout(() => resolve(null), 1500))
-    ]);
-    if (snap && snap.exists()) {
-      const val = Number(snap.val());
-      if (Number.isFinite(val)) {
-        serverTimeOffsetMs = val;
-        serverOffsetReady = true;
-      }
-    }
+    // 僅在連上 Firebase 後才認定 serverTimeOffset 有效，避免連線前 .once("value") 提早鎖死為 0
+    await new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        try { connRef.off("value", onConn); } catch {}
+        clearTimeout(timer);
+        resolve();
+      };
+      const connRef = db.ref(".info/connected");
+      const onConn = (snap) => {
+        if (snap.val() === true) {
+          setTimeout(finish, 80);
+        }
+      };
+      const timer = setTimeout(finish, 1200);
+      connRef.on("value", onConn);
+    });
   } catch {}
   return getServerNowMsSync();
 }
@@ -248,64 +256,147 @@ function getActiveSessionsList(rawSessions, nowMs) {
 }
 
 /**
+ * 單節點安全降級搶占（僅於 RTDB transaction 發生 maxretry 高競爭時啟用）：
+ * - 先讀取最新 activeSessions 確認其他在線裝置數 < maxDevices
+ * - 僅寫入自己的子節點 activeSessions/{deviceId}（不會觸發整包 maxretry）
+ * - 寫入後二次讀回驗證先到先得序位，若同時競態超限則立刻自刪並回傳拒絕
+ */
+async function claimActiveSessionFallback(db, licenseId, deviceId, maxDevices, preferredJoinedAt = 0) {
+  const sessionsRef = db.ref(`licenses/${licenseId}/activeSessions`);
+  const mySessionRef = db.ref(`licenses/${licenseId}/activeSessions/${deviceId}`);
+  const devLabel = getDeviceLabel();
+
+  const beforeSnap = await sessionsRef.once("value");
+  const beforeRaw = beforeSnap.exists() && beforeSnap.val() ? beforeSnap.val() : {};
+  const nowMs = getServerNowMsSync();
+  const activeBefore = getActiveSessionsList(beforeRaw, nowMs);
+  const activeOthersBefore = activeBefore.filter((d) => d.deviceId !== deviceId);
+
+  if (activeOthersBefore.length >= maxDevices) {
+    return { ok: false, otherActiveDevices: activeOthersBefore };
+  }
+
+  const prevSelf = beforeRaw?.[deviceId];
+  const joinedAt = Number(prevSelf?.joinedAt || preferredJoinedAt || nowMs);
+  await mySessionRef.set({
+    deviceId,
+    deviceInfo: devLabel,
+    joinedAt,
+    lastSeen: nowMs
+  });
+
+  // 順手清理已過期（超過 SESSION_TTL_MS）的殭屍裝置節點，不影響其他在線裝置
+  const staleDeletes = {};
+  Object.keys(beforeRaw || {}).forEach((devId) => {
+    if (devId === deviceId) return;
+    const item = beforeRaw[devId];
+    const lastSeen = Number(item?.lastSeen || 0);
+    if (!item || typeof item !== "object" || !lastSeen || nowMs - lastSeen > SESSION_TTL_MS) {
+      staleDeletes[devId] = null;
+    }
+  });
+  if (Object.keys(staleDeletes).length > 0) {
+    sessionsRef.update(staleDeletes).catch(() => {});
+  }
+
+  // 寫入後二次讀回驗證先到先得席次
+  const afterSnap = await sessionsRef.once("value");
+  const afterRaw = afterSnap.exists() && afterSnap.val() ? afterSnap.val() : {};
+  const activeAfter = getActiveSessionsList(afterRaw, getServerNowMsSync());
+  if (activeAfter.length > maxDevices) {
+    const allowedIds = new Set(activeAfter.slice(0, maxDevices).map((d) => d.deviceId));
+    if (!allowedIds.has(deviceId)) {
+      await mySessionRef.remove().catch(() => {});
+      return {
+        ok: false,
+        otherActiveDevices: activeAfter.filter((d) => d.deviceId !== deviceId)
+      };
+    }
+  }
+
+  return { ok: true, joinedAt };
+}
+
+/**
  * 透過 Firebase RTDB Transaction 原子化搶占在線席次（防同時登入競態＋防時差誤判）
  * - 策略 A（嚴格先到先得）：若其他活躍裝置已達 maxDevices，直接中止交易拒絕進入
+ * - 交易前先掛載短暫同步監聽並使用 applyLocally=false，避免空快取連環 datastale → maxretry
+ * - 若仍遇高競爭 maxretry，自動降級為單子節點讀→寫→二次讀回驗證，維持同等級嚴格防超限
  */
 async function claimActiveSessionAtomic(db, licenseId, deviceId, maxDevices, preferredJoinedAt = 0) {
   const sessionsRef = db.ref(`licenses/${licenseId}/activeSessions`);
   const devLabel = getDeviceLabel();
   let blockedList = [];
 
-  const txRes = await sessionsRef.transaction((currentData) => {
-    const nowMs = getServerNowMsSync();
-    const cleaned = {};
-    const others = [];
-    const src = currentData && typeof currentData === "object" ? currentData : {};
+  // 預先暖機同步最新伺服器狀態，大幅降低 RTDB transaction 首次 null 碰撞機率
+  const noopListener = () => {};
+  sessionsRef.on("value", noopListener);
+  try {
+    await Promise.race([
+      sessionsRef.once("value"),
+      new Promise((resolve) => setTimeout(resolve, 1200))
+    ]).catch(() => {});
 
-    Object.keys(src).forEach((devId) => {
-      const item = src[devId];
-      if (!item || typeof item !== "object") return;
-      const lastSeen = Number(item.lastSeen || 0);
-      if (!lastSeen || nowMs - lastSeen > SESSION_TTL_MS) return;
-      cleaned[devId] = item;
-      if (devId !== deviceId) {
-        others.push({
-          deviceId: devId,
-          deviceInfo: String(item.deviceInfo || "其他裝置"),
-          joinedAt: Number(item.joinedAt || lastSeen || nowMs)
-        });
+    const txRes = await sessionsRef.transaction((currentData) => {
+      const nowMs = getServerNowMsSync();
+      const cleaned = {};
+      const others = [];
+      const src = currentData && typeof currentData === "object" ? currentData : {};
+
+      Object.keys(src).forEach((devId) => {
+        const item = src[devId];
+        if (!item || typeof item !== "object") return;
+        const lastSeen = Number(item.lastSeen || 0);
+        if (!lastSeen || nowMs - lastSeen > SESSION_TTL_MS) return;
+        cleaned[devId] = item;
+        if (devId !== deviceId) {
+          others.push({
+            deviceId: devId,
+            deviceInfo: String(item.deviceInfo || "其他裝置"),
+            joinedAt: Number(item.joinedAt || lastSeen || nowMs)
+          });
+        }
+      });
+
+      if (others.length >= maxDevices) {
+        blockedList = others;
+        return; // 回傳 undefined 中止交易，嚴格阻擋第 N+1 台
       }
-    });
 
-    if (others.length >= maxDevices) {
-      blockedList = others;
-      return; // 回傳 undefined 中止交易，嚴格阻擋第 N+1 台
+      const prevSelf = cleaned[deviceId];
+      const joinedAt = Number(prevSelf?.joinedAt || preferredJoinedAt || nowMs);
+      cleaned[deviceId] = {
+        deviceId,
+        deviceInfo: devLabel,
+        joinedAt,
+        lastSeen: nowMs
+      };
+      return cleaned;
+    }, undefined, false);
+
+    if (!txRes.committed) {
+      const snapSessions = txRes.snapshot?.val?.() || {};
+      const nowMs = getServerNowMsSync();
+      const activeOthers = getActiveSessionsList(snapSessions, nowMs).filter((d) => d.deviceId !== deviceId);
+      const displayList = activeOthers.length > 0 ? activeOthers : blockedList;
+      return { ok: false, otherActiveDevices: displayList };
     }
 
-    const prevSelf = cleaned[deviceId];
-    const joinedAt = Number(prevSelf?.joinedAt || preferredJoinedAt || nowMs);
-    cleaned[deviceId] = {
-      deviceId,
-      deviceInfo: devLabel,
-      joinedAt,
-      lastSeen: nowMs
+    const finalSelf = txRes.snapshot?.val?.()?.[deviceId];
+    return {
+      ok: true,
+      joinedAt: Number(finalSelf?.joinedAt || preferredJoinedAt || getServerNowMsSync())
     };
-    return cleaned;
-  });
-
-  if (!txRes.committed) {
-    const snapSessions = txRes.snapshot?.val?.() || {};
-    const nowMs = getServerNowMsSync();
-    const activeOthers = getActiveSessionsList(snapSessions, nowMs).filter((d) => d.deviceId !== deviceId);
-    const displayList = activeOthers.length > 0 ? activeOthers : blockedList;
-    return { ok: false, otherActiveDevices: displayList };
+  } catch (err) {
+    const msg = String(err?.message || err || "").toLowerCase();
+    if (msg.includes("maxretry")) {
+      console.warn("[AccessGate] activeSessions transaction 遇 maxretry，改採單節點二次驗證寫入");
+      return await claimActiveSessionFallback(db, licenseId, deviceId, maxDevices, preferredJoinedAt);
+    }
+    throw err;
+  } finally {
+    try { sessionsRef.off("value", noopListener); } catch {}
   }
-
-  const finalSelf = txRes.snapshot?.val?.()?.[deviceId];
-  return {
-    ok: true,
-    joinedAt: Number(finalSelf?.joinedAt || preferredJoinedAt || getServerNowMsSync())
-  };
 }
 
 function stopSessionKeepAlive() {
@@ -352,6 +443,7 @@ function startSessionKeepAlive(licenseId, deviceId) {
 
   let isReclaiming = false;
   let isKickingSelf = false;
+  let lastReclaimAt = 0;
 
   const checkExpiryAndKick = (expVal) => {
     if (activeLicensedId !== licenseId || isExplicitLogout || isKickingSelf) return false;
@@ -391,6 +483,8 @@ function startSessionKeepAlive(licenseId, deviceId) {
 
   const tryReclaimOrKick = async (reasonPrefix = "") => {
     if (isReclaiming || activeLicensedId !== licenseId || isExplicitLogout || isKickingSelf) return;
+    if (Date.now() - lastReclaimAt < 5000) return;
+    lastReclaimAt = Date.now();
     isReclaiming = true;
     try {
       const res = await claimActiveSessionAtomic(db, licenseId, deviceId, activeMaxDevices, activeJoinedAt);
@@ -600,10 +694,14 @@ export async function verifyAndLoginLicense(rawLicenseId) {
     claimRes = await claimActiveSessionAtomic(db, cleanId, myDeviceId, maxDevices);
   } catch (err) {
     console.error("[AccessGate] 驗證在線裝置數失敗:", err);
+    const errMsg = String(err?.message || err?.code || "").toLowerCase();
+    const isPerm = errMsg.includes("permission_denied") || errMsg.includes("permission denied");
     return {
       ok: false,
-      code: "NETWORK_ERROR",
-      message: "無法完成裝置數量驗證，請檢查網路狀態後重試。"
+      code: isPerm ? "PERMISSION_DENIED" : "NETWORK_ERROR",
+      message: isPerm
+        ? "雲端資料庫權限不足（activeSessions 無法寫入），請聯繫管理員確認 Firebase 規則。"
+        : "無法完成裝置數量驗證，請檢查網路狀態或重新整理後重試。"
     };
   }
 
