@@ -1,5 +1,5 @@
 // modules/games/script.js
-// 成語遊戲主分頁：挑錯字大挑戰、九宮格／十二宮格／十六宮格成語拼字、成語縱橫填字、主題成語缺字填填看
+// 成語遊戲主分頁：挑錯字大挑戰、成語拼字挑戰（9/12/16 字兩排免捲動）、成語縱橫填字、主題成語缺字填填看
 
 import {
   EXP_SOURCES,
@@ -57,7 +57,7 @@ export default {
               成語遊戲工坊
             </h1>
             <p class="ui-desc text-mutedText mt-2 max-w-lg leading-relaxed">
-              透過挑錯字、九宮格拼字、縱橫填字與主題缺字四大互動遊戲輕鬆記成語，玩完就能拿點數去抽收藏卡！
+              透過挑錯字、成語拼字、縱橫填字與主題缺字四大互動遊戲輕鬆記成語，玩完就能拿點數去抽收藏卡！
             </p>
           </div>
         </section>
@@ -89,7 +89,7 @@ export default {
               </div>
             </div>
 
-            <!-- 遊戲 2：九宮格成語拼字 -->
+            <!-- 遊戲 2：成語拼字挑戰 -->
             <div class="academy-card academy-card-hover p-5 sm:p-6 flex flex-col justify-between border-t-4 border-t-[#36618A]">
               <div>
                 <div class="flex items-center justify-between gap-2 mb-3">
@@ -98,8 +98,8 @@ export default {
                     ${store?.renderDailyCapPillHtml?.("game", { compact: true }) || ""}
                   </div>
                 </div>
-                <h2 class="font-serif ui-section-title font-black text-indigoInk">九宮格成語拼字</h2>
-                <p class="ui-desc text-mutedText mt-1.5">自由選擇難度，從打散的九宮格／十二宮格／十六宮格漢字中依序點選出 2～4 則正確成語！</p>
+                <h2 class="font-serif ui-section-title font-black text-indigoInk">成語拼字挑戰</h2>
+                <p class="ui-desc text-mutedText mt-1.5">自由選擇難度，從打散的 9～16 個漢字字塊中依序點選出 2～4 則正確成語！</p>
               </div>
               <div class="mt-5 space-y-2.5">
                 <select id="g-grid-level-sel" class="w-full bg-paper border border-[#DFD2BC] rounded-xl px-3.5 py-2.5 ui-control font-bold text-inkText cursor-pointer">
@@ -107,9 +107,9 @@ export default {
                   ${IDIOM_LEVELS.map((lv) => `<option value="${lv.key}">難度：${lv.label}（${lv.key}）</option>`).join("")}
                 </select>
                 <div class="grid grid-cols-3 gap-2">
-                  <button type="button" id="g-start-grid9" class="py-2.5 px-1.5 rounded-xl bg-indigoInk hover:bg-indigoLight text-white ui-control font-black shadow-sm cursor-pointer btn-storybook">3×3 找 2 則</button>
-                  <button type="button" id="g-start-grid12" class="py-2.5 px-1.5 rounded-xl bg-gilded hover:brightness-105 text-white ui-control font-black shadow-sm cursor-pointer btn-storybook">3×4 找 3 則</button>
-                  <button type="button" id="g-start-grid16" class="py-2.5 px-1.5 rounded-xl bg-cinnabar hover:bg-cinnabarHover text-white ui-control font-black shadow-sm cursor-pointer btn-storybook">4×4 找 4 則</button>
+                  <button type="button" id="g-start-grid9" class="py-2.5 px-1.5 rounded-xl bg-indigoInk hover:bg-indigoLight text-white ui-control font-black shadow-sm cursor-pointer btn-storybook">9 字找 2 則</button>
+                  <button type="button" id="g-start-grid12" class="py-2.5 px-1.5 rounded-xl bg-gilded hover:brightness-105 text-white ui-control font-black shadow-sm cursor-pointer btn-storybook">12 字找 3 則</button>
+                  <button type="button" id="g-start-grid16" class="py-2.5 px-1.5 rounded-xl bg-cinnabar hover:bg-cinnabarHover text-white ui-control font-black shadow-sm cursor-pointer btn-storybook">16 字找 4 則</button>
                 </div>
               </div>
             </div>
@@ -163,7 +163,7 @@ export default {
 
     fullBank = await loadSharedIdiomBank(db, { trialOnly: trial });
 
-    // ==================== 遊戲 1：九宮格／十二宮格／十六宮格成語拼字（支援自由選難度與解釋版本） ====================
+    // ==================== 遊戲 1：成語拼字挑戰（9/12/16 字兩排免捲動，支援自由選難度與解釋版本） ====================
     const startGridGame = async (targetCount = 2, selectedLevel = "ALL") => {
       let currentLevel = selectedLevel || "ALL";
       let activeExpSource = store?.getDefaultExpSource?.() || "exp1";
@@ -188,7 +188,7 @@ export default {
         [...c.Cidioms].forEach((ch) => tiles.push({ id: `${tiles.length}_${ch}`, ch, solved: false }));
       });
 
-      // 3×3 九宮格（2 則＝8 字＋1 干擾字）；3×4 十二宮格（3 則＝12 字）；4×4 十六宮格（4 則＝16 字）
+      // 9 字（2 則＝8 字＋1 干擾字）；12 字（3 則）；16 字（4 則），桌機維持兩排免上下捲動
       if (targetCount === 2 && tiles.length === 8) {
         const usedChars = new Set(tiles.map((t) => t.ch));
         const extraChar = ["道", "德", "仁", "義", "書", "畫", "風", "雲", "山", "水"].find((c) => !usedChars.has(c)) || "文";
@@ -203,11 +203,7 @@ export default {
         : targetCount === 3
           ? "grid-cols-4 sm:grid-cols-6 max-w-xl"
           : "grid-cols-4 sm:grid-cols-8 max-w-2xl";
-      const gridTitle = targetCount === 2
-        ? "九宮格成語拼字"
-        : targetCount === 3
-          ? "十二宮格成語拼字"
-          : "十六宮格成語拼字";
+      const gridTitle = "成語拼字挑戰";
 
       container.querySelector("#g-game-menu").classList.add("hidden");
       const stage = container.querySelector("#g-game-stage");
@@ -223,9 +219,9 @@ export default {
             <div class="flex flex-wrap items-center gap-2 text-sm">
               <span class="font-serif font-black text-indigoInk text-base sm:text-lg mr-1">${gridTitle}</span>
               <select id="gg-count-sel" class="bg-paper border border-stone-300 rounded-xl px-3 py-1.5 font-bold text-inkText cursor-pointer">
-                <option value="2" ${targetCount === 2 ? "selected" : ""}>3×3 找 2 則</option>
-                <option value="3" ${targetCount === 3 ? "selected" : ""}>3×4 找 3 則</option>
-                <option value="4" ${targetCount === 4 ? "selected" : ""}>4×4 找 4 則</option>
+                <option value="2" ${targetCount === 2 ? "selected" : ""}>9 字找 2 則</option>
+                <option value="3" ${targetCount === 3 ? "selected" : ""}>12 字找 3 則</option>
+                <option value="4" ${targetCount === 4 ? "selected" : ""}>16 字找 4 則</option>
               </select>
               <select id="gg-level-sel" class="bg-paper border border-stone-300 rounded-xl px-3 py-1.5 font-bold text-inkText cursor-pointer">
                 <option value="ALL" ${currentLevel === "ALL" ? "selected" : ""}>全部分級</option>

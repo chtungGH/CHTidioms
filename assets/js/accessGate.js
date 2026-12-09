@@ -920,7 +920,7 @@ export function openUpgradeGate({ notice = "", forceRequireAction = false, showL
               </div>
             </div>
             <p class="text-[11px] text-amber-900/90 leading-relaxed">
-              開放 50 則跨初～高級精選成語，完整體驗 4 種解釋、分級例句、挑錯字、九宮格、縱橫填字與卡牌召喚。
+              開放 50 則跨初～高級精選成語，完整體驗 4 種解釋、分級例句、挑錯字、成語拼字、縱橫填字與卡牌召喚。
             </p>
             <button type="button" id="gate-trial-btn" class="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-indigoInk font-black text-xs sm:text-sm shadow-sm transition-all cursor-pointer">
               <i class="fa-solid fa-book-open-reader mr-1.5"></i> 免序號直接進入試用模式
