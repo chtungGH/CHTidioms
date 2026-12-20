@@ -115,7 +115,8 @@ export function enterCoopGamePresence(groupId, roomKey, db = getFirebaseDb()) {
 // ==================== 1. 合作情境字海克漏字 ====================
 export async function startNewCoopWordSearchRoom(groupId, puzzle, {
   presetKey = "medium",
-  levelFilter = "ALL"
+  levelFilter = "ALL",
+  clueMode = "cloze"
 } = {}, db = getFirebaseDb()) {
   const actor = getActor();
   const roomId = `ws_${Date.now().toString(36)}`;
@@ -140,6 +141,7 @@ export async function startNewCoopWordSearchRoom(groupId, puzzle, {
     status: "playing",
     presetKey,
     levelFilter,
+    clueMode: ["cloze", "meaning", "idiom"].includes(clueMode) ? clueMode : "cloze",
     size: puzzle.size,
     gridFlat: puzzle.gridFlat,
     words,
@@ -425,7 +427,8 @@ export async function startNewCoopClozeRaceRoom(groupId, questions = [], {
   sourceLabel = "全成語庫",
   tileCount = 12,
   hintSeconds = 20,
-  timeoutSeconds = 60
+  timeoutSeconds = 60,
+  teacherDelaySeconds = 5
 } = {}, db = getFirebaseDb()) {
   const actor = getActor();
   const roomId = `race_${Date.now().toString(36)}`;
@@ -438,6 +441,7 @@ export async function startNewCoopClozeRaceRoom(groupId, questions = [], {
     tileCount: Math.max(4, Math.min(28, Number(tileCount || 12))),
     hintSeconds: Math.max(0, Number(hintSeconds ?? 20)),
     timeoutSeconds: Math.max(0, Number(timeoutSeconds ?? 60)),
+    teacherDelaySeconds: Math.max(0, Number(teacherDelaySeconds ?? 5)),
     totalQuestions: questions.length,
     currentIdx: 0,
     questionStartedAt: now,

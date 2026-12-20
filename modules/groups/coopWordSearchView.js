@@ -74,7 +74,7 @@ export function mountCoopWordSearchView(container, {
   let selectedPreset = "medium";
   let selectedLevel = "ALL";
   let selectedSentenceTier = window.UserStore?.getDefaultSentenceTier?.() || "low";
-  let clueMode = "cloze"; // 個人視角：cloze（例句克漏字） | meaning（用解釋找成語） | idiom（看成語找字）
+  let selectedClueMode = "cloze"; // 開題鎖定：cloze（例句克漏字） | meaning（用解釋找成語） | idiom（看成語找字）
   let showFirstCharHint = false;
   let dragStart = null;
   let dragCells = [];
@@ -196,7 +196,8 @@ export function mountCoopWordSearchView(container, {
       }
       await startNewCoopWordSearchRoom(groupId, puzzle, {
         presetKey: selectedPreset,
-        levelFilter: selectedLevel
+        levelFilter: selectedLevel,
+        clueMode: selectedClueMode
       }, db);
       window.SoundFX?.playTap?.();
       setFeedback("🎯 新一局情境字海克漏字已開局！先在字海畫出正確成語者得分！", "success");
@@ -236,6 +237,8 @@ export function mountCoopWordSearchView(container, {
 
     const grid = hasRoom ? reconstructGrid(room.gridFlat, room.size) : [];
     const gridSize = Number(room?.size || 10);
+    const activeClueMode = hasRoom ? (room.clueMode || "cloze") : selectedClueMode;
+    const clueModeLabel = activeClueMode === "idiom" ? "👀 看成語找字" : activeClueMode === "meaning" ? "🧠 用解釋找成語" : "📖 情境例句克漏字";
 
     container.innerHTML = `
       <div class="space-y-4">
@@ -253,16 +256,14 @@ export function mountCoopWordSearchView(container, {
               </span>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <div class="inline-flex rounded-xl border border-[#CFD9E7] bg-white p-0.5 text-[11px] font-black">
-                <button type="button" data-cws-mode="cloze" class="px-2.5 py-1 rounded-lg cursor-pointer transition ${clueMode === "cloze" ? "bg-indigoInk text-white" : "text-indigoInk hover:bg-paperDark"}">📖 例句</button>
-                <button type="button" data-cws-mode="meaning" class="px-2.5 py-1 rounded-lg cursor-pointer transition ${clueMode === "meaning" ? "bg-indigoInk text-white" : "text-indigoInk hover:bg-paperDark"}">🧠 用解釋</button>
-                <button type="button" data-cws-mode="idiom" class="px-2.5 py-1 rounded-lg cursor-pointer transition ${clueMode === "idiom" ? "bg-indigoInk text-white" : "text-indigoInk hover:bg-paperDark"}">👀 看成語</button>
-              </div>
-              <button type="button" id="cws-toggle-hint" class="px-3 py-1.5 rounded-xl border text-xs font-black cursor-pointer ${
-                showFirstCharHint ? "bg-amber-100 border-amber-400 text-amber-950" : "bg-white border-stone-300 text-indigoInk hover:bg-paperDark"
-              }">
-                💡 ${showFirstCharHint ? "隱藏首字" : "首字提示"}
-              </button>
+              ${hasRoom ? `<span class="px-2.5 py-1 rounded-xl bg-indigo-50 border border-indigo-200 text-indigoInk text-[11px] font-black">本局題型：${clueModeLabel}</span>` : ""}
+              ${activeClueMode !== "idiom" ? `
+                <button type="button" id="cws-toggle-hint" class="px-3 py-1.5 rounded-xl border text-xs font-black cursor-pointer ${
+                  showFirstCharHint ? "bg-amber-100 border-amber-400 text-amber-950" : "bg-white border-stone-300 text-indigoInk hover:bg-paperDark"
+                }">
+                  💡 ${showFirstCharHint ? "隱藏首字" : "首字提示"}
+                </button>
+              ` : ""}
               ${canManage && isPlaying ? `
                 <button type="button" id="cws-end-btn" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-300 text-cinnabar text-xs font-black cursor-pointer">
                   ⏹ 提前結算
@@ -289,6 +290,11 @@ export function mountCoopWordSearchView(container, {
                   <option value="${t.key}" ${selectedSentenceTier === t.key ? "selected" : ""}>例句：${escapeHtml(t.shortLabel)}</option>
                 `).join("")}
                 <option value="all" ${selectedSentenceTier === "all" ? "selected" : ""}>例句：全部混合</option>
+              </select>
+              <select id="cws-clue-mode-sel" class="px-3 py-1.5 rounded-xl border border-stone-300 bg-white text-xs font-bold text-indigoInk">
+                <option value="cloze" ${selectedClueMode === "cloze" ? "selected" : ""}>題型：📖 情境例句克漏字</option>
+                <option value="meaning" ${selectedClueMode === "meaning" ? "selected" : ""}>題型：🧠 用解釋找成語</option>
+                <option value="idiom" ${selectedClueMode === "idiom" ? "selected" : ""}>題型：👀 看成語找字</option>
               </select>
               <button type="button" id="cws-start-btn" class="px-4 py-1.5 rounded-xl bg-cinnabar hover:bg-cinnabarHover text-white text-xs font-black btn-storybook cursor-pointer">
                 🎮 ${hasRoom ? "重開新一局" : "開啟情境字海對戰"}
@@ -324,6 +330,30 @@ export function mountCoopWordSearchView(container, {
                 ${hasClaimedClear ? "✅ 已領取通關獎勵" : `🎁 領取通關獎勵 +${rewardPts} 點`}
               </button>
             </div>
+
+            <!-- 結束後：本局成語解答與解釋總覽（不含注音） -->
+            <div class="academy-card p-5 space-y-3 border border-emerald-200">
+              <div class="flex items-center justify-between gap-2 pb-2 border-b border-[#E9EFF6]">
+                <h4 class="font-serif font-black text-base text-indigoInk">📖 本局成語解答與解釋</h4>
+                <span class="text-xs font-bold text-jade">共 ${totalWords} 則</span>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                ${words.map((w, idx) => {
+                  const rec = foundMap[w.id];
+                  return `
+                    <div class="p-3.5 rounded-2xl bg-[#FAFBFD] border ${rec ? "border-emerald-200" : "border-stone-200"} text-xs space-y-1.5">
+                      <div class="flex items-center justify-between gap-2">
+                        <div class="font-serif font-black text-base text-indigoInk">${idx + 1}. ${escapeHtml(w.idiom)}</div>
+                        <span class="text-[11px] font-black px-2 py-0.5 rounded-full shrink-0 ${rec ? "bg-emerald-100 text-emerald-900" : "bg-stone-100 text-stone-500"}">
+                          ${rec ? `✅ ${escapeHtml(rec.name)} 找到` : "未找到"}
+                        </span>
+                      </div>
+                      ${w.meaningHint ? `<p class="text-xs text-slate-700 leading-relaxed"><strong>釋義：</strong>${escapeHtml(w.meaningHint)}</p>` : ""}
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            </div>
           ` : ""}
 
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -358,16 +388,16 @@ export function mountCoopWordSearchView(container, {
             <div class="lg:col-span-5 space-y-4">
               <div class="academy-card p-4 space-y-3">
                 <h4 class="font-serif font-black text-sm text-indigoInk flex items-center justify-between">
-                  <span>${clueMode === "meaning" ? "🧠 解釋找成語清單" : clueMode === "idiom" ? "👀 成語尋寶清單" : "📖 情境例句克漏字清單"}</span>
+                  <span>${activeClueMode === "meaning" ? "🧠 解釋找成語清單" : activeClueMode === "idiom" ? "👀 成語尋寶清單" : "📖 情境例句克漏字清單"}</span>
                   <span class="text-[11px] text-cinnabar font-black">先完成正確者 +${COOP_PER_IDIOM_POINTS} 點</span>
                 </h4>
                 <div class="space-y-2 max-h-[420px] overflow-y-auto pr-1">
                   ${words.map((w, idx) => {
                     const rec = foundMap[w.id];
                     const isFound = Boolean(rec);
-                    const promptHtml = clueMode === "idiom"
-                      ? `<div class="font-serif font-black text-sm text-indigoInk">${escapeHtml(w.idiom)} ${w.zhuyin ? `<span class="text-[11px] font-normal text-mutedText ml-1">${escapeHtml(w.zhuyin)}</span>` : ""}</div>`
-                      : clueMode === "meaning"
+                    const promptHtml = activeClueMode === "idiom"
+                      ? `<div class="font-serif font-black text-sm text-indigoInk">${escapeHtml(w.idiom)}</div>`
+                      : activeClueMode === "meaning"
                         ? `<p class="text-slate-700 leading-relaxed font-medium">${escapeHtml(w.meaningHint || w.clozeText)}</p>`
                         : `<p class="text-slate-700 leading-relaxed font-medium">${escapeHtml(w.clozeText)}</p>`;
                     return `
@@ -382,7 +412,7 @@ export function mountCoopWordSearchView(container, {
                             </span>
                           ` : `
                             <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-black">
-                              ${showFirstCharHint && clueMode !== "idiom" ? `首字提示：${escapeHtml(w.firstChar)}＿＿＿` : "🔍 搶答中"}
+                              ${showFirstCharHint && activeClueMode !== "idiom" ? `首字提示：${escapeHtml(w.firstChar)}＿＿＿` : "🔍 搶答中"}
                             </span>
                           `}
                         </div>
@@ -420,13 +450,8 @@ export function mountCoopWordSearchView(container, {
 
     if (feedbackMsg) setFeedback(feedbackMsg, feedbackTone);
 
-    container.querySelectorAll("[data-cws-mode]").forEach((btn) => {
-      btn.onclick = () => {
-        const nextMode = btn.getAttribute("data-cws-mode");
-        if (!nextMode || nextMode === clueMode) return;
-        clueMode = nextMode;
-        render();
-      };
+    container.querySelector("#cws-clue-mode-sel")?.addEventListener("change", (e) => {
+      selectedClueMode = e.target.value;
     });
 
     container.querySelector("#cws-toggle-hint")?.addEventListener("click", () => {

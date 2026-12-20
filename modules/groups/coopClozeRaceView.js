@@ -75,10 +75,12 @@ export function mountCoopClozeRaceView(container, {
   let selectedTileCount = 12;
   let selectedHintSeconds = 20;
   let selectedTimeoutSeconds = 60;
+  let selectedTeacherDelaySeconds = 5;
   let slotPicks = [null, null, null, null]; // 每格存 { tileIdx, ch } 或 null
   let lastQuestionIdx = -1;
   let hintRevealedForIdx = -1;
   let timeoutTriggeredForIdx = -1;
+  let teacherUnlockedForIdx = -1;
   let feedbackMsg = "";
   let feedbackTone = "info";
   let isStarting = false;
@@ -132,6 +134,14 @@ export function mountCoopClozeRaceView(container, {
     return elapsedSec >= limitSec;
   };
 
+  const getTeacherDelayRemainingSec = (r) => {
+    if (!canManage || !r || r.status !== "playing") return 0;
+    const delaySec = Math.max(0, Number(r.teacherDelaySeconds ?? 0));
+    if (delaySec <= 0) return 0;
+    const elapsedSec = Math.max(0, Math.floor((Date.now() - Number(r.questionStartedAt || Date.now())) / 1000));
+    return Math.max(0, delaySec - elapsedSec);
+  };
+
   const getEffectiveWord = (curQ, r) => {
     const chars = [...String(curQ?.idiom || "")];
     const hintOn = isHintActiveFor(curQ, r);
@@ -155,6 +165,22 @@ export function mountCoopClozeRaceView(container, {
     const timerEl = container.querySelector("#ccr-q-timer");
     if (timerEl) {
       timerEl.textContent = timeoutLimitSec > 0 ? `⏱ ${elapsedSec} / ${timeoutLimitSec} 秒` : `⏱ ${elapsedSec} 秒`;
+    }
+
+    const teacherWaitSec = getTeacherDelayRemainingSec(room);
+    const teacherDelayEl = container.querySelector("#ccr-teacher-delay-banner");
+    if (teacherDelayEl) {
+      if (teacherWaitSec > 0) {
+        teacherDelayEl.classList.remove("hidden");
+        teacherDelayEl.textContent = `⏳ 老師讓題中：還需 ${teacherWaitSec} 秒才可作答`;
+      } else {
+        teacherDelayEl.classList.add("hidden");
+      }
+    }
+    if (canManage && Number(room.teacherDelaySeconds ?? 0) > 0 && teacherWaitSec === 0 && teacherUnlockedForIdx !== qIdx) {
+      teacherUnlockedForIdx = qIdx;
+      render();
+      return;
     }
 
     const limitSec = Number(room.hintSeconds ?? 20);
@@ -249,11 +275,13 @@ export function mountCoopClozeRaceView(container, {
       slotPicks = [null, null, null, null];
       hintRevealedForIdx = -1;
       timeoutTriggeredForIdx = -1;
+      teacherUnlockedForIdx = -1;
       await startNewCoopClozeRaceRoom(groupId, questions, {
         sourceLabel,
         tileCount: selectedTileCount,
         hintSeconds: selectedHintSeconds,
-        timeoutSeconds: selectedTimeoutSeconds
+        timeoutSeconds: selectedTimeoutSeconds,
+        teacherDelaySeconds: selectedTeacherDelaySeconds
       }, db);
       window.SoundFX?.playTap?.();
       setFeedback(`⚡ 搶答開始！（${sourceLabel}・共 ${questions.length} 題）誰先填對成語就得分！`, "success");
@@ -266,6 +294,11 @@ export function mountCoopClozeRaceView(container, {
 
   const submitCurrentAnswer = async (curQ) => {
     if (!room || room.status !== "playing" || !curQ || isSubmitting) return;
+    const waitSec = getTeacherDelayRemainingSec(room);
+    if (waitSec > 0) {
+      setFeedback(`⏳ 老師讓題中，還需 ${waitSec} 秒才可作答！`, "warn");
+      return;
+    }
     const eff = getEffectiveWord(curQ, room);
     if (eff.some((ch) => !ch)) {
       setFeedback("請先將句中的 4 個框框填滿喔！", "warn");
@@ -350,6 +383,7 @@ export function mountCoopClozeRaceView(container, {
       slotPicks = [null, null, null, null];
       hintRevealedForIdx = -1;
       timeoutTriggeredForIdx = -1;
+      teacherUnlockedForIdx = -1;
     }
 
     const answerLogs = Object.values(answersMap).sort((a, b) => Number(b.idx || 0) - Number(a.idx || 0));
@@ -358,6 +392,8 @@ export function mountCoopClozeRaceView(container, {
     const allFilled = effectiveArr.length === 4 && effectiveArr.every(Boolean);
     const hintLimitSec = Number(room?.hintSeconds ?? selectedHintSeconds);
     const timeoutLimitSec = Number(room?.timeoutSeconds ?? selectedTimeoutSeconds);
+    const teacherWaitSec = getTeacherDelayRemainingSec(room);
+    const isTeacherLocked = teacherWaitSec > 0;
 
     container.innerHTML = `
       <div class="space-y-4">
@@ -429,6 +465,17 @@ export function mountCoopClozeRaceView(container, {
                   { v: 0, t: "不限時（不自動解答）" }
                 ].map((o) => `
                   <option value="${o.v}" ${selectedTimeoutSeconds === o.v ? "selected" : ""}>${o.t}</option>
+                `).join("")}
+              </select>
+              <select id="ccr-teacher-delay-sel" class="px-2.5 py-1.5 rounded-xl border border-stone-300 bg-white text-xs font-bold text-indigoInk">
+                ${[
+                  { v: 0, t: "老師無延遲" },
+                  { v: 3, t: "老師延遲 3 秒" },
+                  { v: 5, t: "老師延遲 5 秒" },
+                  { v: 8, t: "老師延遲 8 秒" },
+                  { v: 10, t: "老師延遲 10 秒" }
+                ].map((o) => `
+                  <option value="${o.v}" ${selectedTeacherDelaySeconds === o.v ? "selected" : ""}>${o.t}</option>
                 `).join("")}
               </select>
               <button type="button" id="ccr-start-btn" class="px-4 py-1.5 rounded-xl bg-cinnabar hover:bg-cinnabarHover text-white text-xs font-black btn-storybook cursor-pointer">
@@ -547,14 +594,17 @@ export function mountCoopClozeRaceView(container, {
                     <div class="font-serif text-base sm:text-lg font-bold text-indigoInk leading-loose">
                       ${renderInlineClozeBoxesHtml(curQ, room)}
                     </div>
+                    <div id="ccr-teacher-delay-banner" class="${isTeacherLocked ? "" : "hidden"} px-3 py-1.5 rounded-xl bg-amber-100 border border-amber-300 text-amber-950 text-xs font-black text-center">
+                      ${isTeacherLocked ? `⏳ 老師讓題中：還需 ${teacherWaitSec} 秒才可作答` : ""}
+                    </div>
                   </div>
 
                   <!-- 操作按鈕 -->
                   <div class="flex items-center justify-center gap-2">
-                    <button type="button" id="ccr-clear-picks" class="px-3.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs font-black text-indigoInk cursor-pointer">
+                    <button type="button" id="ccr-clear-picks" ${isTeacherLocked ? "disabled" : ""} class="px-3.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-xs font-black text-indigoInk cursor-pointer disabled:cursor-not-allowed">
                       ↺ 清除重選
                     </button>
-                    <button type="button" id="ccr-submit-btn" ${!allFilled ? "disabled" : ""} class="px-5 py-1.5 rounded-xl bg-cinnabar hover:bg-cinnabarHover disabled:bg-stone-200 disabled:text-stone-400 text-white text-xs font-black btn-storybook cursor-pointer disabled:cursor-not-allowed">
+                    <button type="button" id="ccr-submit-btn" ${!allFilled || isTeacherLocked ? "disabled" : ""} class="px-5 py-1.5 rounded-xl bg-cinnabar hover:bg-cinnabarHover disabled:bg-stone-200 disabled:text-stone-400 text-white text-xs font-black btn-storybook cursor-pointer disabled:cursor-not-allowed">
                       ⚡ 搶答送出
                     </button>
                   </div>
@@ -564,7 +614,7 @@ export function mountCoopClozeRaceView(container, {
                     <div class="text-[11px] font-bold text-mutedText text-center">點擊下方漢字依序填入框框（共 ${curQ.tiles?.length || 12} 字）</div>
                     <div class="flex flex-wrap items-center justify-center gap-2">
                       ${(curQ.tiles || []).map((ch, tIdx) => {
-                        const isUsed = usedTileSet.has(tIdx);
+                        const isUsed = usedTileSet.has(tIdx) || isTeacherLocked;
                         return `
                           <button
                             type="button"
@@ -659,6 +709,9 @@ export function mountCoopClozeRaceView(container, {
     });
     container.querySelector("#ccr-timeout-sel")?.addEventListener("change", (e) => {
       selectedTimeoutSeconds = Number(e.target.value);
+    });
+    container.querySelector("#ccr-teacher-delay-sel")?.addEventListener("change", (e) => {
+      selectedTeacherDelaySeconds = Number(e.target.value);
     });
     container.querySelector("#ccr-start-btn")?.addEventListener("click", handleStartNewRound);
     container.querySelector("#ccr-end-btn")?.addEventListener("click", () => endCoopClozeRaceRoom(groupId, db));
