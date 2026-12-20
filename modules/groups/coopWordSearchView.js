@@ -1,0 +1,548 @@
+// modules/groups/coopWordSearchView.js
+// 成語文豪學院 — 共學小組「合作情境字海克漏字」多人即時搶答舞台
+// 玩法：
+// 1. 題目為「情境例句克漏字」（將成語挖空），全組共同在漢字字海盤面中尋找正確成語
+// 2. 支援 8 方向磁吸拖曳與兩點點擊連線；先完成且正確的人透過 Transaction 原子鎖定該題並得分（+3 點）
+// 3. 全組盤面同步彩色半透明螢光筆標記「〇〇找到」，個人可獨立切換首字提示不影響隊友
+
+import { escapeHtml, IDIOM_LEVELS, SENTENCE_TIERS } from "../../assets/js/firebaseConfig.js";
+import { fetchIdiomDetailsOnDemand } from "../../assets/js/idiomMastery.js";
+import {
+  IDIOM_WS_PRESETS,
+  generateIdiomWordSearchPuzzle,
+  snapLineBetween
+} from "../../assets/js/idiomWordSearchEngine.js";
+import {
+  COOP_WS_REWARDS,
+  COOP_PER_IDIOM_POINTS,
+  subscribeCoopGameRoom,
+  enterCoopGamePresence,
+  startNewCoopWordSearchRoom,
+  claimCoopWordSearchWord,
+  endCoopWordSearchRoom,
+  claimCoopClearReward,
+  buildCoopContributorRank
+} from "../../assets/js/groupCoopGamesStore.js";
+
+function reconstructGrid(gridFlat, size) {
+  const s = Number(size || 10);
+  const chars = [...String(gridFlat || "")];
+  const grid = [];
+  for (let r = 0; r < s; r++) {
+    const row = [];
+    for (let c = 0; c < s; c++) {
+      row.push(chars[r * s + c] || "心");
+    }
+    grid.push(row);
+  }
+  return grid;
+}
+
+function getWordCells(w) {
+  const dr = Math.sign((w.er ?? w.sr) - w.sr);
+  const dc = Math.sign((w.ec ?? w.sc) - w.sc);
+  const steps = Math.max(Math.abs((w.er ?? w.sr) - w.sr), Math.abs((w.ec ?? w.sc) - w.sc));
+  const cells = [];
+  for (let i = 0; i <= steps; i++) {
+    cells.push({ r: w.sr + dr * i, c: w.sc + dc * i });
+  }
+  return cells;
+}
+
+function sameEndpointLine(cells, w) {
+  if (!cells || cells.length !== 4) return false;
+  const a = cells[0];
+  const b = cells[cells.length - 1];
+  const fwd = a.r === w.sr && a.c === w.sc && b.r === w.er && b.c === w.ec;
+  const rev = a.r === w.er && a.c === w.ec && b.r === w.sr && b.c === w.sc;
+  return fwd || rev;
+}
+
+export function mountCoopWordSearchView(container, {
+  groupId,
+  canManage = false,
+  uid = "50TEST",
+  idiomBank = [],
+  db = null
+} = {}) {
+  if (!container || !groupId) return () => {};
+
+  let destroyed = false;
+  let room = null;
+  let lastRoomSig = "";
+  let connState = "online";
+  let selectedPreset = "medium";
+  let selectedLevel = "ALL";
+  let selectedSentenceTier = window.UserStore?.getDefaultSentenceTier?.() || "low";
+  let clueMode = "cloze"; // 個人視角：cloze（例句克漏字） | meaning（用解釋找成語） | idiom（看成語找字）
+  let showFirstCharHint = false;
+  let dragStart = null;
+  let dragCells = [];
+  let isDragging = false;
+  let feedbackMsg = "";
+  let feedbackTone = "info";
+  let lastNotifiedEventAt = 0;
+  let isStarting = false;
+
+  const buildRoomSig = (r) => {
+    if (!r) return "null";
+    const onlineSig = Object.values(r.online || {})
+      .map((u) => `${u?.uid || ""}:${u?.name || ""}`)
+      .sort()
+      .join("|");
+    return JSON.stringify({
+      id: r.id || "",
+      status: r.status || "",
+      found: r.found || null,
+      rewardClaimed: r.rewardClaimed || null,
+      lastEvent: r.lastEvent || null,
+      onlineSig
+    });
+  };
+
+  const setFeedback = (msg, tone = "info") => {
+    feedbackMsg = msg;
+    feedbackTone = tone;
+    const el = container.querySelector("#cws-feedback");
+    if (!el) return;
+    if (!msg) {
+      el.classList.add("hidden");
+      return;
+    }
+    el.classList.remove("hidden");
+    const cls = tone === "success"
+      ? "bg-emerald-50 border-emerald-300 text-emerald-900"
+      : tone === "warn"
+        ? "bg-amber-50 border-amber-300 text-amber-950"
+        : tone === "error"
+          ? "bg-rose-50 border-rose-300 text-cinnabar"
+          : "bg-indigo-50 border-indigo-200 text-indigoInk";
+    el.className = `px-3.5 py-2 rounded-xl border text-xs font-black text-center ${cls}`;
+    el.textContent = msg;
+  };
+
+  const paintDragPreview = () => {
+    const keySet = new Set(dragCells.map((p) => `${p.r},${p.c}`));
+    container.querySelectorAll("[data-ws-cell]").forEach((btn) => {
+      const k = btn.getAttribute("data-ws-cell");
+      const active = keySet.has(k);
+      btn.classList.toggle("ring-2", active);
+      btn.classList.toggle("ring-cinnabar", active);
+      btn.classList.toggle("bg-amber-200", active);
+      btn.classList.toggle("scale-105", active);
+    });
+  };
+
+  const trySubmitCells = async (cells) => {
+    if (!room || room.status !== "playing" || !cells || cells.length !== 4) {
+      if (cells && cells.length > 1) {
+        setFeedback("請連成 4 個字的成語喔！", "warn");
+      }
+      return;
+    }
+    const words = Array.isArray(room.words) ? room.words : Object.values(room.words || {});
+    const foundMap = room.found || {};
+    const grid = reconstructGrid(room.gridFlat, room.size);
+    const formed = cells.map((p) => grid[p.r]?.[p.c] || "").join("");
+
+    // 先比對座標，也比對四字字串（支援盤面剛好重複出現同一字組）
+    const matched = words.find((w) => sameEndpointLine(cells, w) || w.idiom === formed);
+    if (!matched) {
+      window.SoundFX?.playWrong?.();
+      setFeedback(`「${formed}」不是本局情境題的正確成語，再看看例句提示！`, "warn");
+      return;
+    }
+    if (foundMap[matched.id]) {
+      setFeedback(`「${matched.idiom}」已被 ${foundMap[matched.id].name} 搶先找到了！`, "info");
+      return;
+    }
+
+    const res = await claimCoopWordSearchWord(groupId, matched, db);
+    if (res.claimed) {
+      window.SoundFX?.playCorrect?.();
+      const store = window.UserStore;
+      if (store?.updateProfile) {
+        await store.updateProfile((p) => {
+          p.points = Math.floor(Number(p.points || 0)) + COOP_PER_IDIOM_POINTS;
+        }, "coop:word_score").catch(() => {});
+        window.forceSyncHeaderFromStore?.();
+      }
+      setFeedback(`⚡ 搶答成功！你率先完成「${matched.idiom}」，獲得 +${COOP_PER_IDIOM_POINTS} 點！`, "success");
+    } else if (res.reason === "already_found") {
+      setFeedback(`手慢一步！「${matched.idiom}」剛被 ${res.winnerName || "隊友"} 搶先一步找到囉！`, "info");
+    }
+  };
+
+  const handleStartNewRound = async () => {
+    if (!canManage || isStarting) return;
+    isStarting = true;
+    const btn = container.querySelector("#cws-start-btn");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "準備情境例句與字海中...";
+    }
+    try {
+      let pool = (idiomBank || []).filter((i) => [...String(i?.Cidioms || "").trim()].length === 4);
+      if (selectedLevel !== "ALL") {
+        const filtered = pool.filter((i) => i.Level === selectedLevel);
+        if (filtered.length >= 8) pool = filtered;
+      }
+      const sample = [...pool].sort(() => Math.random() - 0.5).slice(0, 45);
+      const detailed = db ? await fetchIdiomDetailsOnDemand(db, sample) : sample;
+      const puzzle = generateIdiomWordSearchPuzzle(detailed, selectedPreset, selectedSentenceTier);
+      if (!puzzle.words || puzzle.words.length < 3) {
+        window.showToast?.("可用成語不足，請換個分級或稍後再試！", "warn");
+        return;
+      }
+      await startNewCoopWordSearchRoom(groupId, puzzle, {
+        presetKey: selectedPreset,
+        levelFilter: selectedLevel
+      }, db);
+      window.SoundFX?.playTap?.();
+      setFeedback("🎯 新一局情境字海克漏字已開局！先在字海畫出正確成語者得分！", "success");
+    } catch (err) {
+      window.showToast?.(err?.message || "開局失敗", "error");
+    } finally {
+      isStarting = false;
+    }
+  };
+
+  const render = () => {
+    if (destroyed) return;
+    const hasRoom = Boolean(room && room.id && room.status && room.gridFlat);
+    const words = hasRoom ? (Array.isArray(room.words) ? room.words : Object.values(room.words || {})) : [];
+    const foundMap = hasRoom ? (room.found || {}) : {};
+    const foundCount = Object.keys(foundMap).length;
+    const totalWords = words.length;
+    const isPlaying = hasRoom && room.status === "playing";
+    const isFinished = hasRoom && room.status === "finished";
+    const onlineList = Object.values(room?.online || {}).filter((u) => u && Date.now() - Number(u.lastSeen || 0) < 90000);
+    const rankList = buildCoopContributorRank(foundMap);
+    const rewardPts = COOP_WS_REWARDS[room?.presetKey || "medium"] || 30;
+    const hasClaimedClear = Boolean(room?.rewardClaimed?.[uid]);
+
+    // 建立已找到格子的螢光筆色表
+    const cellHighlightMap = new Map();
+    if (hasRoom) {
+      words.forEach((w) => {
+        const rec = foundMap[w.id];
+        if (!rec) return;
+        getWordCells(w).forEach(({ r, c }) => {
+          const k = `${r},${c}`;
+          if (!cellHighlightMap.has(k)) cellHighlightMap.set(k, rec.color || "#10b981");
+        });
+      });
+    }
+
+    const grid = hasRoom ? reconstructGrid(room.gridFlat, room.size) : [];
+    const gridSize = Number(room?.size || 10);
+
+    container.innerHTML = `
+      <div class="space-y-4">
+        <!-- 頂部控制列 -->
+        <div class="academy-card p-4 sm:p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-black border ${
+                connState === "online"
+                  ? "bg-emerald-50 text-jade border-emerald-300"
+                  : "bg-rose-50 text-cinnabar border-rose-300"
+              }">${connState === "online" ? "🟢 即時連線中" : "🔴 連線中斷"}</span>
+              <span class="text-xs font-black text-indigoInk">
+                在線戰友：${onlineList.length > 0 ? onlineList.map((u) => escapeHtml(u.name || u.uid)).join("、") : "目前僅你一人"}
+              </span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="inline-flex rounded-xl border border-[#CFD9E7] bg-white p-0.5 text-[11px] font-black">
+                <button type="button" data-cws-mode="cloze" class="px-2.5 py-1 rounded-lg cursor-pointer transition ${clueMode === "cloze" ? "bg-indigoInk text-white" : "text-indigoInk hover:bg-paperDark"}">📖 例句</button>
+                <button type="button" data-cws-mode="meaning" class="px-2.5 py-1 rounded-lg cursor-pointer transition ${clueMode === "meaning" ? "bg-indigoInk text-white" : "text-indigoInk hover:bg-paperDark"}">🧠 用解釋</button>
+                <button type="button" data-cws-mode="idiom" class="px-2.5 py-1 rounded-lg cursor-pointer transition ${clueMode === "idiom" ? "bg-indigoInk text-white" : "text-indigoInk hover:bg-paperDark"}">👀 看成語</button>
+              </div>
+              <button type="button" id="cws-toggle-hint" class="px-3 py-1.5 rounded-xl border text-xs font-black cursor-pointer ${
+                showFirstCharHint ? "bg-amber-100 border-amber-400 text-amber-950" : "bg-white border-stone-300 text-indigoInk hover:bg-paperDark"
+              }">
+                💡 ${showFirstCharHint ? "隱藏首字" : "首字提示"}
+              </button>
+              ${canManage && isPlaying ? `
+                <button type="button" id="cws-end-btn" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-300 text-cinnabar text-xs font-black cursor-pointer">
+                  ⏹ 提前結算
+                </button>
+              ` : ""}
+            </div>
+          </div>
+
+          ${canManage ? `
+            <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-200/80">
+              <select id="cws-preset-sel" class="px-3 py-1.5 rounded-xl border border-stone-300 bg-white text-xs font-bold text-indigoInk">
+                ${Object.values(IDIOM_WS_PRESETS).map((p) => `
+                  <option value="${p.key}" ${selectedPreset === p.key ? "selected" : ""}>${escapeHtml(p.label)}・${escapeHtml(p.desc)}</option>
+                `).join("")}
+              </select>
+              <select id="cws-level-sel" class="px-3 py-1.5 rounded-xl border border-stone-300 bg-white text-xs font-bold text-indigoInk">
+                <option value="ALL" ${selectedLevel === "ALL" ? "selected" : ""}>全部等級成語</option>
+                ${IDIOM_LEVELS.map((lv) => `
+                  <option value="${lv.key}" ${selectedLevel === lv.key ? "selected" : ""}>${escapeHtml(lv.label)}成語</option>
+                `).join("")}
+              </select>
+              <select id="cws-sentence-tier-sel" class="px-3 py-1.5 rounded-xl border border-stone-300 bg-white text-xs font-bold text-indigoInk">
+                ${SENTENCE_TIERS.map((t) => `
+                  <option value="${t.key}" ${selectedSentenceTier === t.key ? "selected" : ""}>例句：${escapeHtml(t.shortLabel)}</option>
+                `).join("")}
+                <option value="all" ${selectedSentenceTier === "all" ? "selected" : ""}>例句：全部混合</option>
+              </select>
+              <button type="button" id="cws-start-btn" class="px-4 py-1.5 rounded-xl bg-cinnabar hover:bg-cinnabarHover text-white text-xs font-black btn-storybook cursor-pointer">
+                🎮 ${hasRoom ? "重開新一局" : "開啟情境字海對戰"}
+              </button>
+            </div>
+          ` : ""}
+
+          <div id="cws-feedback" class="${feedbackMsg ? "" : "hidden"} px-3.5 py-2 rounded-xl border text-xs font-black text-center"></div>
+        </div>
+
+        ${!hasRoom ? `
+          <div class="academy-card p-10 text-center space-y-2">
+            <div class="text-4xl">🔍</div>
+            <h3 class="font-serif font-black text-lg text-indigoInk">尚未開啟「情境字海克漏字」對戰</h3>
+            <p class="text-xs text-mutedText font-bold">
+              ${canManage ? "請點擊上方「開啟情境字海對戰」產生題盤，全組就能同步搶答！" : "請等待小組老師或管理人開啟新局，即可一起在字海裡搶答得分！"}
+            </p>
+          </div>
+        ` : `
+          ${isFinished ? `
+            <div class="academy-card p-5 bg-gradient-to-r from-amber-50 via-yellow-50/70 to-emerald-50 border-2 border-amber-300 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="font-serif font-black text-base sm:text-lg text-amber-950">🎉 本局字海尋寶完成！（${foundCount}/${totalWords} 題）</h3>
+                <p class="text-xs text-amber-900 font-bold mt-0.5">
+                  每搶先找到 1 則成語已即時獲得 +${COOP_PER_IDIOM_POINTS} 點；通關還可再領 +${rewardPts} 點獎勵！
+                </p>
+              </div>
+              <button type="button" id="cws-claim-clear" ${hasClaimedClear ? "disabled" : ""} class="px-4 py-2 rounded-xl text-xs font-black cursor-pointer ${
+                hasClaimedClear
+                  ? "bg-stone-200 text-stone-500 cursor-not-allowed"
+                  : "bg-emerald-600 hover:bg-emerald-700 text-white btn-storybook shadow"
+              }">
+                ${hasClaimedClear ? "✅ 已領取通關獎勵" : `🎁 領取通關獎勵 +${rewardPts} 點`}
+              </button>
+            </div>
+          ` : ""}
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <!-- 左側：漢字字海盤面 -->
+            <div class="lg:col-span-7 academy-card p-3 sm:p-5 space-y-3">
+              <div class="flex items-center justify-between text-xs font-black text-indigoInk">
+                <span>漢字字海（拖曳或點擊頭尾 4 字連線）</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigoInk border border-indigo-200">進度 ${foundCount} / ${totalWords}</span>
+              </div>
+
+              <div id="cws-grid" class="grid gap-1 sm:gap-1.5 select-none touch-none mx-auto max-w-lg" style="grid-template-columns: repeat(${gridSize}, minmax(0, 1fr));">
+                ${grid.map((row, r) => row.map((ch, c) => {
+                  const key = `${r},${c}`;
+                  const hlColor = cellHighlightMap.get(key);
+                  return `
+                    <button
+                      type="button"
+                      data-ws-cell="${key}"
+                      data-r="${r}"
+                      data-c="${c}"
+                      class="aspect-square rounded-lg sm:rounded-xl border text-sm sm:text-base md:text-lg font-serif font-black flex items-center justify-center transition cursor-pointer ${
+                        hlColor ? "text-slate-950 border-amber-400 shadow-sm" : "bg-white hover:bg-amber-50 border-[#DCE5F0] text-indigoInk"
+                      }"
+                      style="${hlColor ? `background-color: ${hlColor}40;` : ""}"
+                    >${escapeHtml(ch)}</button>
+                  `;
+                }).join("")).join("")}
+              </div>
+            </div>
+
+            <!-- 右側：情境例句克漏字清單 ＋ 搶答得分榜 -->
+            <div class="lg:col-span-5 space-y-4">
+              <div class="academy-card p-4 space-y-3">
+                <h4 class="font-serif font-black text-sm text-indigoInk flex items-center justify-between">
+                  <span>${clueMode === "meaning" ? "🧠 解釋找成語清單" : clueMode === "idiom" ? "👀 成語尋寶清單" : "📖 情境例句克漏字清單"}</span>
+                  <span class="text-[11px] text-cinnabar font-black">先完成正確者 +${COOP_PER_IDIOM_POINTS} 點</span>
+                </h4>
+                <div class="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                  ${words.map((w, idx) => {
+                    const rec = foundMap[w.id];
+                    const isFound = Boolean(rec);
+                    const promptHtml = clueMode === "idiom"
+                      ? `<div class="font-serif font-black text-sm text-indigoInk">${escapeHtml(w.idiom)} ${w.zhuyin ? `<span class="text-[11px] font-normal text-mutedText ml-1">${escapeHtml(w.zhuyin)}</span>` : ""}</div>`
+                      : clueMode === "meaning"
+                        ? `<p class="text-slate-700 leading-relaxed font-medium">${escapeHtml(w.meaningHint || w.clozeText)}</p>`
+                        : `<p class="text-slate-700 leading-relaxed font-medium">${escapeHtml(w.clozeText)}</p>`;
+                    return `
+                      <div class="p-3 rounded-2xl border text-xs space-y-1.5 ${
+                        isFound ? "bg-emerald-50/75 border-emerald-300" : "bg-[#FAFBFD] border-[#DCE5F0]"
+                      }">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="font-black text-indigoInk">第 ${idx + 1} 題</span>
+                          ${isFound ? `
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-black text-white shadow-sm" style="background-color:${escapeHtml(rec.color || "#10b981")}">
+                              ✅ ${escapeHtml(w.idiom)}（${escapeHtml(rec.name)} 找到）
+                            </span>
+                          ` : `
+                            <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-black">
+                              ${showFirstCharHint && clueMode !== "idiom" ? `首字提示：${escapeHtml(w.firstChar)}＿＿＿` : "🔍 搶答中"}
+                            </span>
+                          `}
+                        </div>
+                        ${promptHtml}
+                      </div>
+                    `;
+                  }).join("")}
+                </div>
+              </div>
+
+              <div class="academy-card p-4 space-y-2.5">
+                <h4 class="font-serif font-black text-sm text-indigoInk">🏆 本局搶答得分榜</h4>
+                ${rankList.length === 0 ? `
+                  <p class="text-xs text-mutedText font-bold">尚無人破題，快去字海搶下第一分！</p>
+                ` : `
+                  <div class="space-y-1.5">
+                    ${rankList.map((r, i) => `
+                      <div class="flex items-center justify-between text-xs p-2 rounded-xl bg-[#FAFBFD] border border-[#E3EAF3]">
+                        <div class="flex items-center gap-2 font-black text-indigoInk">
+                          <span>${i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`}</span>
+                          <span class="w-2.5 h-2.5 rounded-full inline-block" style="background-color:${escapeHtml(r.color)}"></span>
+                          <span>${escapeHtml(r.name)}</span>
+                        </div>
+                        <span class="font-black text-cinnabar">${r.count} 題（+${r.count * COOP_PER_IDIOM_POINTS} 點）</span>
+                      </div>
+                    `).join("")}
+                  </div>
+                `}
+              </div>
+            </div>
+          </div>
+        `}
+      </div>
+    `;
+
+    if (feedbackMsg) setFeedback(feedbackMsg, feedbackTone);
+
+    container.querySelectorAll("[data-cws-mode]").forEach((btn) => {
+      btn.onclick = () => {
+        const nextMode = btn.getAttribute("data-cws-mode");
+        if (!nextMode || nextMode === clueMode) return;
+        clueMode = nextMode;
+        render();
+      };
+    });
+
+    container.querySelector("#cws-toggle-hint")?.addEventListener("click", () => {
+      showFirstCharHint = !showFirstCharHint;
+      render();
+    });
+
+    container.querySelector("#cws-preset-sel")?.addEventListener("change", (e) => {
+      selectedPreset = e.target.value;
+    });
+    container.querySelector("#cws-level-sel")?.addEventListener("change", (e) => {
+      selectedLevel = e.target.value;
+    });
+    container.querySelector("#cws-sentence-tier-sel")?.addEventListener("change", (e) => {
+      selectedSentenceTier = e.target.value;
+    });
+    container.querySelector("#cws-start-btn")?.addEventListener("click", handleStartNewRound);
+    container.querySelector("#cws-end-btn")?.addEventListener("click", () => endCoopWordSearchRoom(groupId, db));
+
+    container.querySelector("#cws-claim-clear")?.addEventListener("click", async () => {
+      const res = await claimCoopClearReward(groupId, "wordSearchRoom", rewardPts, db);
+      if (res.ok) {
+        window.SoundFX?.playVictory?.();
+        window.showToast?.(`🎁 已領取字海通關獎勵 +${res.points} 點！`, "success");
+      }
+    });
+
+    const gridEl = container.querySelector("#cws-grid");
+    if (gridEl && isPlaying) {
+      const getCellFromPoint = (clientX, clientY) => {
+        const el = document.elementFromPoint(clientX, clientY);
+        const cellBtn = el?.closest?.("[data-ws-cell]");
+        if (!cellBtn) return null;
+        return {
+          r: Number(cellBtn.getAttribute("data-r")),
+          c: Number(cellBtn.getAttribute("data-c"))
+        };
+      };
+
+      gridEl.addEventListener("pointerdown", (e) => {
+        const cell = getCellFromPoint(e.clientX, e.clientY);
+        if (!cell) return;
+        isDragging = true;
+        if (!dragStart) {
+          dragStart = cell;
+          dragCells = [cell];
+        } else {
+          dragCells = snapLineBetween(dragStart.r, dragStart.c, cell.r, cell.c);
+        }
+        paintDragPreview();
+      });
+
+      gridEl.addEventListener("pointermove", (e) => {
+        if (!isDragging || !dragStart) return;
+        const cell = getCellFromPoint(e.clientX, e.clientY);
+        if (!cell) return;
+        dragCells = snapLineBetween(dragStart.r, dragStart.c, cell.r, cell.c);
+        paintDragPreview();
+      });
+
+      const finishPointer = async (e) => {
+        if (!isDragging || !dragStart) return;
+        isDragging = false;
+        const endCell = getCellFromPoint(e.clientX, e.clientY);
+        if (endCell && (endCell.r !== dragStart.r || endCell.c !== dragStart.c)) {
+          const line = snapLineBetween(dragStart.r, dragStart.c, endCell.r, endCell.c);
+          dragStart = null;
+          dragCells = [];
+          paintDragPreview();
+          await trySubmitCells(line);
+        } else if (dragCells.length >= 2) {
+          const line = [...dragCells];
+          dragStart = null;
+          dragCells = [];
+          paintDragPreview();
+          await trySubmitCells(line);
+        }
+      };
+
+      gridEl.addEventListener("pointerup", finishPointer);
+      gridEl.addEventListener("pointercancel", () => {
+        isDragging = false;
+        dragStart = null;
+        dragCells = [];
+        paintDragPreview();
+      });
+    }
+  };
+
+  const unsubRoom = subscribeCoopGameRoom(
+    groupId,
+    "wordSearchRoom",
+    (nextRoom) => {
+      if (destroyed) return;
+      const sig = buildRoomSig(nextRoom);
+      if (sig === lastRoomSig) return;
+      lastRoomSig = sig;
+      room = nextRoom;
+      if (room?.lastEvent?.at && Number(room.lastEvent.at) > lastNotifiedEventAt) {
+        lastNotifiedEventAt = Number(room.lastEvent.at);
+        if (room.lastEvent.text) feedbackMsg = room.lastEvent.text;
+      }
+      render();
+    },
+    (st) => {
+      connState = st;
+      render();
+    },
+    db
+  );
+
+  const leavePresence = enterCoopGamePresence(groupId, "wordSearchRoom", db);
+
+  return () => {
+    destroyed = true;
+    unsubRoom?.();
+    leavePresence?.();
+  };
+}

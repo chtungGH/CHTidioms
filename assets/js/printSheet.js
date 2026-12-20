@@ -79,7 +79,7 @@ export function buildIdiomListPrintHtml({
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8" />
-  <title>${escapeHtml(title)}｜成語文豪學院</title>
+  <title>${escapeHtml(title)}｜智柏數位教育・成語文豪學院</title>
   <style>
     @page {
       size: A4 portrait;
@@ -305,7 +305,7 @@ export function buildIdiomListPrintHtml({
       <div>
         <div class="brand-row">
           <span class="seal">文豪</span>
-          <span class="brand-name">成語文豪學院 CHTIdiom｜A4 學習檢核清單</span>
+          <span class="brand-name">智柏數位教育｜成語文豪學院｜A4 學習檢核清單</span>
         </div>
         <h1>${escapeHtml(title)}</h1>
         ${subtitle ? `<p class="subtitle">${escapeHtml(subtitle)}</p>` : ""}
@@ -324,7 +324,7 @@ export function buildIdiomListPrintHtml({
     ${mainBodyHtml}
 
     <footer class="sheet-footer">
-      <span>成語文豪學院 CHTIdiom｜本清單僅供個人學習複習，未經授權請勿轉載</span>
+      <span>智柏數位教育｜成語文豪學院｜本清單僅供個人學習複習，未經授權請勿轉載</span>
       <span>詳解與分級例句請至線上平台查閱</span>
     </footer>
   </div>

@@ -849,7 +849,7 @@ export function openUpgradeGate({ notice = "", forceRequireAction = false, showL
           <div class="w-14 h-14 rounded-2xl bg-white/15 border-2 border-amber-300/80 text-amber-300 flex items-center justify-center text-2xl mx-auto mb-3 shadow-lg">
             <span class="font-serif font-black">文豪</span>
           </div>
-          <h2 class="font-serif text-2xl font-black tracking-wide">成語文豪學院・學員登入</h2>
+          <h2 class="font-serif text-2xl font-black tracking-wide">智柏數位教育｜成語文豪學院</h2>
           <p class="text-xs text-indigo-100 mt-1">
             免註冊帳密！輸入專屬授權序號即刻跨裝置同步雲端進度
           </p>

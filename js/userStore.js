@@ -60,7 +60,14 @@ const UserStore = (() => {
     daily_checkin_bonus: 10,
     daily_checkin_step: 0,
     daily_checkin_max: 10,
-    gacha_pack_cost: 50,
+    gacha_single_cost: 50,
+    gacha_pack_cost: 140,
+    gacha_pack_size: 3,
+    archive_single_cost: 75,
+    archive_pack_cost: 210,
+    card_recycle_points: 25,
+    secret_card_unlock_count: 12,
+    secret_card_weight: 5,
     gacha_five_discount: 90,
     card_duplicate_refund_pct: 30
   };

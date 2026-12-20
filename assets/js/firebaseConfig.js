@@ -37,6 +37,7 @@ export const DB_PATHS = {
   ANNOUNCEMENTS: "announcements",
   RULES: "game_config/rules",
   CARD_PACKS: "game_config/card_packs",
+  CARD_SETS: "game_config/card_sets",
   LICENSES: "licenses",
   USERS: "users",
   CARDS_META: "cards_meta",

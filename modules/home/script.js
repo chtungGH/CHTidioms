@@ -42,7 +42,7 @@ const FALLBACK_ANNOUNCEMENTS = [
     id: "LOCAL_2",
     date: "2026-12-01",
     title: "每日簽到月曆上線，每天簽到輕鬆領 10 點",
-    content: "每天簽到固定獲得 10 點文豪點數，累積點數即可至「卡牌圖鑑」召喚分系列收藏卡！點擊上方「簽到月曆」或前往「個人資料」即可打卡。",
+    content: "每天簽到固定獲得 10 點文豪點數，累積點數即可至「卡牌圖鑑」召喚當季與節慶典藏卡！點擊上方「簽到月曆」或前往「個人資料」即可打卡。",
     pinned: false,
     imageUrl: "",
     imageAlt: ""
@@ -107,6 +107,8 @@ export default {
     const preview = store?.getCheckinPreview?.() || { already: false, currentStreak: 0, bonus: 10 };
 
     let isDestroyed = false;
+    const uniqueCards = Object.values(profile.cards || {}).filter((n) => Number(n || 0) > 0).length;
+
     let cachedHomeBank = null;
     const initWrongBook = getCachedWrongBook(snap.userId);
     const initRecWrong = getWrongPoolCount(initWrongBook, POOL_RECOGNITION);
@@ -171,7 +173,7 @@ export default {
             </div>
 
             <!-- 內嵌溫潤藏書票數據列（取代呆板四宮格 KPI 卡） -->
-            <div class="grid grid-cols-3 gap-2.5 sm:gap-3">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
               <div class="rounded-2xl bg-[#FAF5EB] border border-[#EAE0CE] px-3.5 py-3">
                 <div class="ui-caption font-bold text-mutedText flex items-center gap-1.5">
                   <i class="fa-solid fa-seedling text-jade"></i> 已熟練
@@ -189,6 +191,15 @@ export default {
                 <div class="flex items-baseline gap-1 mt-1">
                   <span id="home-stat-points" class="text-xl sm:text-2xl font-black text-amber-700">${Number(profile.points || 0)}</span>
                   <span class="ui-caption font-bold text-mutedText">點</span>
+                </div>
+              </div>
+
+              <div class="rounded-2xl bg-[#FAF5EB] border border-[#EAE0CE] px-3.5 py-3">
+                <div class="ui-caption font-bold text-mutedText flex items-center gap-1.5">
+                  <i class="fa-solid fa-layer-group text-amber-600"></i> 收藏卡牌
+                </div>
+                <div class="flex items-baseline gap-1 mt-1">
+                  <span id="home-cards-stat" class="text-xl sm:text-2xl font-black text-jade">${uniqueCards} <span class="ui-caption font-bold text-mutedText">種</span></span>
                 </div>
               </div>
 
@@ -376,9 +387,26 @@ export default {
     Promise.all([
       loadSharedIdiomBank(db, { trialOnly: trial }),
       loadIdiomMasteryState(snap.userId, db),
-      loadWrongBook(snap.userId, db)
-    ]).then(([bank, masteryState, wrongBook]) => {
+      loadWrongBook(snap.userId, db),
+      db
+        ? fetchVersionedData(db, {
+            cacheKey: "cards_meta_v1",
+            versionKey: "cards_meta",
+            fetcher: async () => {
+              const s = await db.ref(DB_PATHS.CARDS_META).once("value");
+              return s.exists() && s.val() ? s.val() : null;
+            }
+          }).catch(() => null)
+        : Promise.resolve(null)
+    ]).then(([bank, masteryState, wrongBook, cardsMeta]) => {
       if (isDestroyed) return;
+      if (cardsMeta && typeof cardsMeta === "object") {
+        const totalMeta = Object.values(cardsMeta).filter((c) => c && c.enabled !== false).length;
+        const cardsStatEl = container.querySelector("#home-cards-stat");
+        if (cardsStatEl && totalMeta > 0) {
+          cardsStatEl.innerHTML = `${uniqueCards}<span class="ui-caption font-bold text-mutedText"> / ${totalMeta}</span>`;
+        }
+      }
       cachedHomeBank = bank;
       const summary = getMasterySummary(bank, masteryState.masteryMap, masteryState.threshold);
 

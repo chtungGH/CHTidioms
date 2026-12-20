@@ -93,6 +93,10 @@ import {
   settleMyCompletedTrades
 } from "../../assets/js/groupTrade.js?v=20261209c";
 import { exportGroupCsv, printGroupReportA4 } from "../../assets/js/groupReport.js?v=20261209c";
+import { buildSecretCardIdSet } from "../../assets/js/cardRules.js";
+import { mountCoopWordSearchView } from "./coopWordSearchView.js";
+import { mountCoopCrosswordView } from "./coopCrosswordView.js";
+import { mountCoopClozeRaceView } from "./coopClozeRaceView.js";
 
 const DEFAULT_AVATAR = "./assets/img/storybook/mascot-avatar.jpg";
 const ACTIVE_GROUP_STORAGE_KEY = "chtidiom_active_group_id";
@@ -101,8 +105,15 @@ const SUB_TABS = [
   { key: "overview", label: "總覽與播報", icon: "fa-bullhorn" },
   { key: "ranking", label: "排行榜與加油", icon: "fa-trophy" },
   { key: "quizzes", label: "同卷・任務與題庫", icon: "fa-clipboard-check" },
+  { key: "coop_games", label: "合作成語遊戲", icon: "fa-gamepad" },
   { key: "wrong", label: "小組錯題榜", icon: "fa-book-medical" },
   { key: "trade", label: "卡牌互助中心", icon: "fa-gift" }
+];
+
+const COOP_GAME_TABS = [
+  { key: "wordsearch", label: "🔍 情境字海克漏字", sub: "看例句／解釋在字海搶答成語" },
+  { key: "clozerace", label: "⚡ 情境克漏字搶答", sub: "全組同題競爭搶答" },
+  { key: "crossword", label: "✏️ 合作縱橫填字", sub: "免輪流平行填字・交叉助攻" }
 ];
 
 const FALLBACK_CARDS = {
@@ -146,6 +157,8 @@ function renderFeedDescription(ev) {
       return `👋 ${name} 加入了本小組，一起來衝刺成語吧！`;
     case "rare_card":
       return `✨ ${name} 抽中了 <span class="px-1.5 py-0.5 rounded text-[11px] font-black ${rarityBadgeCls(p.rarity)}">${escapeHtml(p.rarity)}</span> 卡牌「<strong>${escapeHtml(p.cardName || "")}</strong>」！`;
+    case "secret_card":
+      return `🎆 奇蹟降臨！${name} 抽到了「<strong>${escapeHtml(p.category || "")}</strong>」系列的終極隱藏卡「<strong class="text-amber-700">${escapeHtml(p.cardName || "")}</strong>」！`;
     case "quiz_published":
       return `📘 老師／組長 ${name} 發布了新試題庫「<strong>${escapeHtml(p.title || "")}</strong>」（共 ${Number(p.count || 0)} 題）！`;
     case "pack_shared":
@@ -172,10 +185,21 @@ export default {
   _unsubGroup: null,
   _unsubStore: null,
   _autoNextTimer: null,
+  _unmountCoopGame: null,
 
   init: async function (container) {
     const db = getFirebaseDb();
     const store = window.UserStore;
+    const selfMod = this;
+    let activeCoopGame = "wordsearch";
+    let mountedCoopKey = "";
+    const unmountCoopGame = () => {
+      if (typeof selfMod._unmountCoopGame === "function") {
+        try { selfMod._unmountCoopGame(); } catch {}
+        selfMod._unmountCoopGame = null;
+      }
+      mountedCoopKey = "";
+    };
 
     let fullBank = [];
     let idiomMap = new Map();
@@ -252,6 +276,7 @@ export default {
             })
           : null;
         if (raw && typeof raw === "object" && Object.keys(raw).length > 0) {
+          const secretIdSet = buildSecretCardIdSet(raw);
           const norm = {};
           Object.entries(raw).forEach(([k, v]) => {
             if (!v || typeof v !== "object") return;
@@ -261,6 +286,7 @@ export default {
               category: String(v.category || "綜合").trim(),
               name: String(v.name || v.cardname || cid).trim(),
               rarity: String(v.rarity || "N").toUpperCase(),
+              isSecret: secretIdSet.has(cid),
               imageUrl: normalizeCardImg(v.imageUrl || "")
             };
           });
@@ -1955,7 +1981,7 @@ export default {
     const renderTradeTab = () => {
       const uid = getUid();
       const myCards = getProfile().cards || {};
-      const allCards = Object.values(cardsMeta);
+      const allCards = Object.values(cardsMeta).filter((c) => c && !c.isSecret);
       const duplicateCards = allCards.filter((c) => Number(myCards[c.id] || 0) >= 2);
       const unownedCards = allCards.filter((c) => Number(myCards[c.id] || 0) === 0);
 
@@ -1988,7 +2014,7 @@ export default {
       const members = Object.values(activeGroupData.members || {});
       const teammates = members.filter((m) => m.uid !== uid);
       const myMember = activeGroupData.members?.[uid] || {};
-      const myWishlist = Array.isArray(myMember.wishlist) ? myMember.wishlist : [];
+      const myWishlist = (Array.isArray(myMember.wishlist) ? myMember.wishlist : []).filter((cid) => !cardsMeta[cid]?.isSecret);
 
       return `
         <div class="space-y-5">
@@ -2199,6 +2225,10 @@ export default {
      */
     const openCardActionModal = ({ card, targetMember = null } = {}) => {
       if (!card || !activeGroupData) return;
+      if (card.isSecret) {
+        window.showToast?.("終極隱藏卡不可贈送或交換！", "warn");
+        return;
+      }
       const uid = getUid();
       const myCards = getProfile().cards || {};
       const cnt = Number(myCards[card.id] || 0);
@@ -2210,7 +2240,7 @@ export default {
       document.getElementById("cht-grp-card-action-modal")?.remove();
       const teammates = Object.values(activeGroupData.members || {}).filter((m) => m.uid !== uid);
       const allCardsSorted = Object.values(cardsMeta)
-        .filter((c) => c.id !== card.id)
+        .filter((c) => c.id !== card.id && !c.isSecret)
         .sort((a, b) => Number(myCards[a.id] || 0) - Number(myCards[b.id] || 0));
 
       const modal = document.createElement("div");
@@ -2302,7 +2332,8 @@ export default {
             card,
             targetUid: tUid,
             targetName: tName,
-            allGifts: activeGroupData?.gifts || {}
+            allGifts: activeGroupData?.gifts || {},
+            cardsMeta
           }, db);
           modal.remove();
           window.SoundFX?.playVictory?.();
@@ -2318,7 +2349,8 @@ export default {
         try {
           await createTradeOffer(activeGroupId, {
             offerCard: card,
-            wantCard: wantId === ANY_SAME_RARITY_ID ? null : cardsMeta[wantId]
+            wantCard: wantId === ANY_SAME_RARITY_ID ? null : cardsMeta[wantId],
+            cardsMeta
           }, db);
           modal.remove();
           window.SoundFX?.playCorrect?.();
@@ -2332,15 +2364,52 @@ export default {
       document.body.appendChild(modal);
     };
 
+    const renderCoopGamesTab = () => {
+      return `
+        <div class="space-y-4">
+          <div class="academy-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="font-serif font-black text-base text-indigoInk flex items-center gap-2">
+                <i class="fa-solid fa-gamepad text-cinnabar"></i> 合作成語遊戲室
+              </h3>
+              <p class="text-xs text-mutedText mt-0.5">全組即時連線一起玩！先完成成語且正確的人搶先得分（+3 點），通關全組還有額外獎勵。</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              ${COOP_GAME_TABS.map((gt) => {
+                const isAct = activeCoopGame === gt.key;
+                return `
+                  <button type="button" data-coop-game="${gt.key}" class="grp-coop-game-btn px-3.5 py-2 rounded-xl text-xs font-black border transition cursor-pointer ${
+                    isAct
+                      ? "bg-indigoInk text-white border-indigoInk shadow-sm"
+                      : "bg-white hover:bg-[#FAF6EE] text-indigoInk border-[#DFD2BC]"
+                  }">
+                    <div>${gt.label}</div>
+                    <div class="text-[10px] font-bold ${isAct ? "text-amber-200" : "text-mutedText"}">${gt.sub}</div>
+                  </button>
+                `;
+              }).join("")}
+            </div>
+          </div>
+          <div id="grp-coop-game-slot"></div>
+        </div>
+      `;
+    };
+
     const renderPage = () => {
       const canUseWorkspace = !isTrialMode() || isUsingLocalSandbox();
       const showOnboarding = canUseWorkspace && (!activeGroupData || showJoinCreatePanel);
+      const nextCoopKey = `${activeGroupId}::${activeCoopGame}::${canManageGroup() ? "M" : "S"}::${getUid()}`;
+      if (!activeSession && canUseWorkspace && activeGroupData && activeTab === "coop_games" && mountedCoopKey === nextCoopKey && container.querySelector("#grp-coop-game-slot")) {
+        return;
+      }
+      unmountCoopGame();
 
       let tabBody = "";
       if (canUseWorkspace && activeGroupData) {
         if (activeTab === "overview") tabBody = renderOverviewTab();
         else if (activeTab === "ranking") tabBody = renderRankingTab();
         else if (activeTab === "quizzes") tabBody = renderQuizzesTab();
+        else if (activeTab === "coop_games") tabBody = renderCoopGamesTab();
         else if (activeTab === "wrong") tabBody = renderWrongTab();
         else if (activeTab === "trade") tabBody = renderTradeTab();
       }
@@ -3072,6 +3141,48 @@ export default {
         });
       });
 
+      // 合作成語遊戲室
+      if (activeTab === "coop_games" && activeGroupData) {
+        container.querySelectorAll(".grp-coop-game-btn").forEach((btn) => {
+          btn.onclick = () => {
+            const nextGame = btn.getAttribute("data-coop-game");
+            if (!nextGame || nextGame === activeCoopGame) return;
+            activeCoopGame = nextGame;
+            renderPage();
+          };
+        });
+        const gameSlot = container.querySelector("#grp-coop-game-slot");
+        if (gameSlot) {
+          mountedCoopKey = `${activeGroupId}::${activeCoopGame}::${canManageGroup() ? "M" : "S"}::${getUid()}`;
+          if (activeCoopGame === "wordsearch") {
+            selfMod._unmountCoopGame = mountCoopWordSearchView(gameSlot, {
+              groupId: activeGroupId,
+              canManage: canManageGroup(),
+              uid: getUid(),
+              idiomBank: fullBank,
+              db
+            });
+          } else if (activeCoopGame === "clozerace") {
+            selfMod._unmountCoopGame = mountCoopClozeRaceView(gameSlot, {
+              groupId: activeGroupId,
+              canManage: canManageGroup(),
+              uid: getUid(),
+              idiomBank: fullBank,
+              sharedPacks: activeGroupData?.sharedPacks || {},
+              db
+            });
+          } else {
+            selfMod._unmountCoopGame = mountCoopCrosswordView(gameSlot, {
+              groupId: activeGroupId,
+              canManage: canManageGroup(),
+              uid: getUid(),
+              idiomBank: fullBank,
+              db
+            });
+          }
+        }
+      }
+
       // 卡牌互助中心事件
       if (activeTab === "trade") {
         container.querySelectorAll("[data-help-wish-card]").forEach((btn) => {
@@ -3114,7 +3225,8 @@ export default {
             try {
               const res = await acceptTradeOffer(activeGroupId, tr, {
                 chosenGiveCard: chosenCard,
-                allTrades: activeGroupData?.trades || {}
+                allTrades: activeGroupData?.trades || {},
+                cardsMeta
               }, db);
               window.SoundFX?.playVictory?.();
               window.showToast?.(`🤝 交換成功！獲得「${res.receivedCardName}」×1！`, "success");
@@ -3168,6 +3280,10 @@ export default {
   destroy: function () {
     document.getElementById("cht-grp-card-action-modal")?.remove();
     document.getElementById("cht-grp-lib-full-modal")?.remove();
+    if (typeof this._unmountCoopGame === "function") {
+      try { this._unmountCoopGame(); } catch {}
+      this._unmountCoopGame = null;
+    }
     if (typeof this._unsubGroup === "function") {
       this._unsubGroup();
       this._unsubGroup = null;

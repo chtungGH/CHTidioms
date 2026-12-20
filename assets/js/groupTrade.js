@@ -6,6 +6,7 @@
 
 import { getFirebaseDb } from "./firebaseConfig.js";
 import { isTrialMode } from "./accessGate.js";
+import { isSecretCardId } from "./cardRules.js";
 import {
   getTaipeiTodayKey,
   isUsingLocalSandbox,
@@ -14,6 +15,16 @@ import {
   pushGroupFeed,
   updateMemberWishlist
 } from "./groupStore.js?v=20261209c";
+
+function assertNotSecretCard(card, cardsMeta = null) {
+  if (!card) return;
+  if (card.isSecret === true || String(card.rarity || "").trim().toUpperCase() === "SP") {
+    throw new Error(`「${card.name || card.id}」為終極隱藏卡，僅限本人集滿 12 張親自抽卡獲得，不可贈送或交換！`);
+  }
+  if (cardsMeta && isSecretCardId(card.id, cardsMeta)) {
+    throw new Error(`「${card.name || card.id}」為終極隱藏卡，僅限本人集滿 12 張親自抽卡獲得，不可贈送或交換！`);
+  }
+}
 
 export const MAX_DAILY_TRADES = 3;
 export const MAX_DAILY_GIFTS = 5;
@@ -78,11 +89,13 @@ export async function sendDirectCardGift(groupId, {
   card,
   targetUid,
   targetName,
-  allGifts = {}
+  allGifts = {},
+  cardsMeta = null
 } = {}, db = getFirebaseDb()) {
   const actor = getActor();
   const store = window.UserStore;
   if (!groupId || !card?.id) throw new Error("請選擇要送出的重複卡牌");
+  assertNotSecretCard(card, cardsMeta);
   const cleanTargetUid = String(targetUid || "").trim().toUpperCase();
   if (!cleanTargetUid || cleanTargetUid === actor.uid) {
     throw new Error("請選擇一位同組隊友來贈送卡牌");
@@ -245,11 +258,14 @@ export async function claimMyPendingGifts(groupId, giftsObj = {}, myWishlist = [
 // ==================== 🤝 上架換卡掛單（不限稀有度，自由公平交換） ====================
 export async function createTradeOffer(groupId, {
   offerCard,
-  wantCard = null
+  wantCard = null,
+  cardsMeta = null
 } = {}, db = getFirebaseDb()) {
   const actor = getActor();
   const store = window.UserStore;
   if (!groupId || !offerCard?.id) throw new Error("請選擇要拿出來交換的多餘卡牌");
+  assertNotSecretCard(offerCard, cardsMeta);
+  if (wantCard) assertNotSecretCard(wantCard, cardsMeta);
   const curCount = Number(actor.cards?.[offerCard.id] || 0);
   if (curCount < 2) {
     throw new Error(`「${offerCard.name}」目前只有 ${curCount} 張，為保護圖鑑至少須持有 2 張以上才能交換喔！`);
@@ -382,13 +398,18 @@ export async function cancelTradeOffer(groupId, tradeId, db = getFirebaseDb()) {
 
 export async function acceptTradeOffer(groupId, trade, {
   chosenGiveCard = null,
-  allTrades = {}
+  allTrades = {},
+  cardsMeta = null
 } = {}, db = getFirebaseDb()) {
   const actor = getActor();
   const store = window.UserStore;
   if (!groupId || !trade?.id) throw new Error("找不到交易單");
   if (trade.status !== "open") throw new Error("此交易單已結束");
   if (trade.fromUid === actor.uid) throw new Error("不能跟自己交換卡牌喔！");
+  if (chosenGiveCard) assertNotSecretCard(chosenGiveCard, cardsMeta);
+  if (cardsMeta && isSecretCardId(trade.offerCardId, cardsMeta)) {
+    throw new Error("終極隱藏卡不可進行交換！");
+  }
 
   const todayCount = countUserCompletedTradesToday(allTrades, actor.uid);
   if (todayCount >= MAX_DAILY_TRADES) {
