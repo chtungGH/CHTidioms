@@ -172,16 +172,8 @@ export function renderIdiomDetailCardHtml(item, activeExpKey, prefixId = "detail
         ${senRes.list.length > 0 ? `
           <div class="space-y-1.5">
             ${senRes.list.map((s, idx) => `
-              <div class="flex items-start justify-between gap-2 text-xs sm:text-sm text-inkText bg-emerald-50/50 p-2.5 rounded-xl border border-emerald-200/60">
+              <div class="text-xs sm:text-sm text-inkText bg-emerald-50/50 p-2.5 rounded-xl border border-emerald-200/60">
                 <span><strong class="text-emerald-700 mr-1">${idx + 1}.</strong>${escapeHtml(s)}</span>
-                <button
-                  type="button"
-                  data-speak="${escapeHtml(s)}"
-                  data-idiom="${escapeHtml(item.Cidioms)}"
-                  data-zhuyin="${escapeHtml(item.注音 || "")}"
-                  class="speak-btn shrink-0 w-6 h-6 rounded-md bg-white border border-emerald-200 text-emerald-700 flex items-center justify-center cursor-pointer"
-                  title="朗讀此例句"
-                ><i class="fa-solid fa-volume-high text-[10px]"></i></button>
               </div>
             `).join("")}
           </div>

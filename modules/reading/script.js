@@ -203,9 +203,6 @@ export default {
               <span id="r-quiz-level-badge" class="px-2.5 py-1 rounded-full text-xs font-black border"></span>
               <span id="r-quiz-variant-badge" class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-black"></span>
             </div>
-            <button type="button" id="r-speak-essay" class="speak-btn px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigoInk text-xs font-bold cursor-pointer">
-              <i class="fa-solid fa-volume-high mr-1"></i>朗讀短文
-            </button>
           </div>
 
           <div id="r-essay-box" class="p-5 sm:p-6 rounded-2xl bg-paper border border-stone-200"></div>
@@ -497,17 +494,6 @@ export default {
       container.querySelector("#r-quiz-panel").classList.remove("hidden");
       container.querySelector("#r-review-box").classList.add("hidden");
       container.querySelector("#r-wordbank-box").classList.remove("hidden");
-
-      container.querySelector("#r-speak-essay").onclick = () => {
-        if (graded) {
-          speakZhTW(parsedBlanks.fullText);
-        } else {
-          const spoken = parsedBlanks.segments
-            .map((seg) => (seg.type === "text" ? seg.text : `第${seg.num}格`))
-            .join("");
-          speakZhTW(spoken);
-        }
-      };
 
       renderInteractiveQuiz();
     };

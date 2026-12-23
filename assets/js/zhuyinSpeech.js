@@ -8,6 +8,59 @@ const ZHUYIN_TO_TTS_CHAR = {"˙ㄉㄜ": "的", "˙ㄌㄜ": "了", "ㄅㄚ": "八
 // 純記憶體成語 → 注音對照表（隨題庫載入自動註冊）
 const idiomZhuyinMap = new Map();
 
+// 預錄／雲端合成 MP3 音檔對照表（由 assets/audio/manifest.json 載入）
+const AUDIO_MANIFEST_URL = "./assets/audio/manifest.json";
+const idiomAudioMap = new Map();
+let audioManifestVersion = "";
+let audioManifestPromise = null;
+let currentAudio = null;
+let activePlaySeq = 0;
+
+function ensureAudioManifestLoaded() {
+  if (audioManifestPromise) return audioManifestPromise;
+  if (typeof window === "undefined" || typeof fetch !== "function") {
+    return Promise.resolve();
+  }
+  audioManifestPromise = fetch(AUDIO_MANIFEST_URL, { cache: "no-cache" })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data) => {
+      if (!data || typeof data !== "object" || !data.items) return;
+      audioManifestVersion = String(data.version || "").trim();
+      Object.entries(data.items).forEach(([idiom, url]) => {
+        const k = String(idiom || "").trim();
+        const v = String(url || "").trim();
+        if (k && v) idiomAudioMap.set(k, v);
+      });
+    })
+    .catch(() => {
+      // 清單不存在或離線時靜默退回瀏覽器語音
+    });
+  return audioManifestPromise;
+}
+
+if (typeof window !== "undefined") {
+  ensureAudioManifestLoaded();
+}
+
+export function stopAllSpeech() {
+  activePlaySeq += 1;
+  if (currentAudio) {
+    try {
+      currentAudio.pause();
+      currentAudio.currentTime = 0;
+    } catch {}
+    currentAudio = null;
+  }
+  try { window.speechSynthesis?.cancel(); } catch {}
+}
+
+export function lookupIdiomAudioUrl(idiom) {
+  const rel = idiomAudioMap.get(String(idiom || "").trim());
+  if (!rel) return "";
+  const sep = rel.includes("?") ? "&" : "?";
+  return audioManifestVersion ? `${rel}${sep}v=${encodeURIComponent(audioManifestVersion)}` : rel;
+}
+
 export function registerIdiomZhuyinBank(items = []) {
   if (!Array.isArray(items)) return;
   items.forEach((it) => {
@@ -116,27 +169,8 @@ export function prepareSpeechText(text, options = {}) {
   return clean;
 }
 
-/**
- * 台灣國語語音朗讀工具（相容舊簽名 speakZhTW(text, rate) 與新簽名 speakZhTW(text, { zhuyin, idiom, rate })）
- */
-export function speakZhTW(text, optionsOrRate = 0.88) {
-  const clean = String(text || "").trim();
-  if (!clean) return;
-
-  const opts = typeof optionsOrRate === "object" && optionsOrRate !== null
-    ? optionsOrRate
-    : { rate: Number(optionsOrRate) || 0.88 };
-
-  if (isGlobalMuted()) {
-    try { window.speechSynthesis?.cancel(); } catch {}
-    if (!opts.silentIfMuted) {
-      notifyMutedSpeechAttempt();
-    }
-    return;
-  }
-
+function speakWithBrowserTTS(clean, opts) {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-    window.showToast?.("您的瀏覽器不支援語音朗讀功能", "warn");
     return;
   }
 
@@ -157,4 +191,64 @@ export function speakZhTW(text, optionsOrRate = 0.88) {
   } catch (err) {
     console.warn("[Speech] 朗讀失敗:", err);
   }
+}
+
+/**
+ * 台灣國語語音朗讀工具（優先播放標準 MP3 音檔，無音檔或失敗時自動退回瀏覽器語音）
+ * 相容舊簽名 speakZhTW(text, rate) 與新簽名 speakZhTW(text, { zhuyin, idiom, rate })
+ */
+export function speakZhTW(text, optionsOrRate = 0.88) {
+  const clean = String(text || "").trim();
+  if (!clean) return;
+
+  const opts = typeof optionsOrRate === "object" && optionsOrRate !== null
+    ? optionsOrRate
+    : { rate: Number(optionsOrRate) || 0.88 };
+
+  if (isGlobalMuted()) {
+    stopAllSpeech();
+    if (!opts.silentIfMuted) {
+      notifyMutedSpeechAttempt();
+    }
+    return;
+  }
+
+  stopAllSpeech();
+  const playSeq = activePlaySeq;
+
+  const targetIdiom = String(opts.idiom || "").trim();
+  const audioKey = (!targetIdiom || clean === targetIdiom) ? clean : "";
+  const audioUrl = audioKey ? lookupIdiomAudioUrl(audioKey) : "";
+
+  if (audioUrl && typeof Audio !== "undefined") {
+    try {
+      const audio = new Audio(audioUrl);
+      const reqRate = Number(opts.rate);
+      if (Number.isFinite(reqRate) && reqRate > 0 && reqRate !== 0.88) {
+        audio.playbackRate = Math.min(1.5, Math.max(0.6, reqRate));
+      }
+      currentAudio = audio;
+      audio.onended = () => {
+        if (currentAudio === audio) currentAudio = null;
+      };
+      audio.onerror = () => {
+        if (playSeq !== activePlaySeq) return;
+        if (currentAudio === audio) currentAudio = null;
+        speakWithBrowserTTS(clean, opts);
+      };
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch(() => {
+          if (playSeq !== activePlaySeq) return;
+          if (currentAudio === audio) currentAudio = null;
+          speakWithBrowserTTS(clean, opts);
+        });
+      }
+      return;
+    } catch {
+      currentAudio = null;
+    }
+  }
+
+  speakWithBrowserTTS(clean, opts);
 }

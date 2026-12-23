@@ -426,14 +426,28 @@ export default {
       const pag = container.querySelector("#fc-pagination");
       pag.innerHTML = totalPages > 1 ? `
         <button type="button" id="fc-prev-pg" ${currentPage <= 1 ? "disabled" : ""} class="px-4 py-2 rounded-xl bg-white border border-stone-300 text-xs sm:text-sm font-bold text-inkText disabled:opacity-40 cursor-pointer">上一頁</button>
-        <span class="text-xs sm:text-sm font-black text-indigoInk">${currentPage} / ${totalPages}</span>
+        <select id="fc-page-select" aria-label="選擇頁數" class="px-3 py-2 rounded-xl bg-white border border-stone-300 text-xs sm:text-sm font-black text-indigoInk cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigoInk/30">
+          ${Array.from({ length: totalPages }, (_, i) => {
+            const p = i + 1;
+            return `<option value="${p}" ${p === currentPage ? "selected" : ""}>${p} / ${totalPages}</option>`;
+          }).join("")}
+        </select>
         <button type="button" id="fc-next-pg" ${currentPage >= totalPages ? "disabled" : ""} class="px-4 py-2 rounded-xl bg-white border border-stone-300 text-xs sm:text-sm font-bold text-inkText disabled:opacity-40 cursor-pointer">下一頁</button>
       ` : "";
 
       const prevBtn = pag.querySelector("#fc-prev-pg");
       const nextBtn = pag.querySelector("#fc-next-pg");
+      const pageSel = pag.querySelector("#fc-page-select");
       if (prevBtn) prevBtn.onclick = () => { currentPage -= 1; renderGrid(); window.scrollTo({ top: 0, behavior: "smooth" }); };
       if (nextBtn) nextBtn.onclick = () => { currentPage += 1; renderGrid(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+      if (pageSel) pageSel.onchange = () => {
+        const picked = Number(pageSel.value);
+        if (Number.isInteger(picked) && picked >= 1 && picked <= totalPages) {
+          currentPage = picked;
+          renderGrid();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      };
     };
 
     bindLevelOnlyFilter(container, "fc", () => {

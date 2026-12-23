@@ -583,9 +583,6 @@ export default {
               答錯囉！你填的是「${escapeHtml(cleanUser || "空白")}」，正確答案為：【${escapeHtml(item.Cidioms)}】
             </div>
             <div class="flex items-center gap-2">
-              <button type="button" id="c-speak-full-sen" class="speak-btn px-2.5 py-1.5 rounded-lg bg-white border border-stone-300 text-xs font-bold text-indigoInk cursor-pointer">
-                <i class="fa-solid fa-volume-high mr-1"></i>朗讀例句
-              </button>
               <button type="button" id="c-next-btn-top" class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-black text-xs sm:text-sm shadow cursor-pointer">
                 ${isDead || isLast ? "查看結算成績" : "下一題"} <i class="fa-solid fa-arrow-right ml-1"></i>
               </button>
@@ -602,7 +599,6 @@ export default {
       `;
 
       renderDetailInto();
-      fb.querySelector("#c-speak-full-sen").onclick = () => speakZhTW(currentSentence, { idiom: item.Cidioms, zhuyin: item.注音 });
       const goNext = () => {
         clearAutoNextTimer();
         if (isDead || isLast) finishQuiz();

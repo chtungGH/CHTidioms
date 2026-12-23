@@ -9,7 +9,7 @@ export {
   lookupIdiomZhuyin,
   zhuyinToSpeakableText,
   prepareSpeechText
-} from "./zhuyinSpeech.js?v=20261204";
+} from "./zhuyinSpeech.js?v=20261224";
 
 export const FIREBASE_CONFIG = {
   databaseURL: "https://chtidioms-default-rtdb.asia-southeast1.firebasedatabase.app/",
