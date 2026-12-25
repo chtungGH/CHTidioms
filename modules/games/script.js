@@ -2107,21 +2107,21 @@ export default {
             </div>
           ` : ""}
 
-          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 lg:gap-5 items-start">
-            <div class="sm:col-span-7 space-y-2 sm:sticky sm:top-20">
+          <div class="grid grid-cols-1 sm:grid-cols-[minmax(0,1.08fr)_minmax(260px,1fr)] lg:grid-cols-[minmax(0,500px)_minmax(0,1fr)] gap-3 lg:gap-4 items-start">
+            <div class="space-y-2 sm:sticky sm:top-20">
               ${puzzle.size >= 10 ? `<div class="sm:hidden text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5 text-center"><i class="fa-solid fa-tablet-screen-button mr-1"></i>${puzzle.size}×${puzzle.size} 建議橫放手機或使用平板／電腦遊玩，拖曳連線更順手！</div>` : ""}
-              <div id="solo-ws-grid" class="grid gap-[2px] md:gap-1 lg:gap-1.5 select-none touch-none mx-auto max-w-lg" style="grid-template-columns: repeat(${puzzle.size}, minmax(0, 1fr));">
+              <div id="solo-ws-grid" class="grid gap-[2px] md:gap-[3px] lg:gap-1 select-none touch-none w-full" style="grid-template-columns: repeat(${puzzle.size}, minmax(0, 1fr));">
                 ${puzzle.grid.map((row, r) => row.map((ch, c) => {
                   const k = `${r},${c}`;
                   const col = hlMap.get(k);
-                  const wsTextCls = puzzle.size >= 12 ? "text-[11px] md:text-sm lg:text-lg" : puzzle.size >= 10 ? "text-xs md:text-base lg:text-lg" : "text-sm md:text-base lg:text-lg";
+                  const wsTextCls = puzzle.size >= 12 ? "text-xs sm:text-sm md:text-lg lg:text-xl" : puzzle.size >= 10 ? "text-sm sm:text-base md:text-xl lg:text-2xl" : "text-base sm:text-lg md:text-2xl";
                   return `
                     <button
                       type="button"
                       data-solo-ws-cell="${k}"
                       data-r="${r}"
                       data-c="${c}"
-                      class="aspect-square rounded md:rounded-lg lg:rounded-xl border ${wsTextCls} font-serif font-black flex items-center justify-center transition cursor-pointer ${
+                      class="aspect-square rounded md:rounded-lg border ${wsTextCls} leading-none font-serif font-black flex items-center justify-center transition cursor-pointer ${
                         col ? "text-slate-950 border-amber-400 shadow-sm" : "bg-white hover:bg-amber-50 border-[#DCE5F0] text-indigoInk"
                       }"
                       style="${col ? `background-color: ${col}40;` : ""}"
@@ -2131,7 +2131,7 @@ export default {
               </div>
             </div>
 
-            <div class="sm:col-span-5 space-y-2 sm:max-h-[72dvh] lg:max-h-[460px] overflow-y-auto pr-1">
+            <div class="min-w-0 space-y-2 sm:max-h-[72dvh] lg:max-h-[540px] overflow-y-auto pr-1">
               ${words.map((w, idx) => {
                 const isFound = foundIds.has(w.id);
                 const col = COLORS[idx % COLORS.length];

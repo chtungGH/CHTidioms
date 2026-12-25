@@ -86,18 +86,30 @@ export function mountCoopWordSearchView(container, {
 
   const buildRoomSig = (r) => {
     if (!r) return "null";
-    const onlineSig = Object.values(r.online || {})
-      .map((u) => `${u?.uid || ""}:${u?.name || ""}`)
-      .sort()
-      .join("|");
     return JSON.stringify({
       id: r.id || "",
       status: r.status || "",
       found: r.found || null,
       rewardClaimed: r.rewardClaimed || null,
-      lastEvent: r.lastEvent || null,
-      onlineSig
+      lastEvent: r.lastEvent || null
     });
+  };
+
+  const syncOnlineAndConnUI = () => {
+    const badge = container.querySelector("#cws-conn-badge");
+    if (badge) {
+      badge.className = `px-2.5 py-0.5 rounded-full text-[11px] font-black border ${
+        connState === "online"
+          ? "bg-emerald-50 text-jade border-emerald-300"
+          : "bg-rose-50 text-cinnabar border-rose-300"
+      }`;
+      badge.textContent = connState === "online" ? "🟢 即時連線中" : "🔴 連線中斷";
+    }
+    const onlineEl = container.querySelector("#cws-online-text");
+    if (onlineEl) {
+      const onlineList = Object.values(room?.online || {}).filter((u) => u && Date.now() - Number(u.lastSeen || 0) < 90000);
+      onlineEl.textContent = `在線戰友：${onlineList.length > 0 ? onlineList.map((u) => u.name || u.uid).join("、") : "目前僅你一人"}`;
+    }
   };
 
   const setFeedback = (msg, tone = "info") => {
@@ -210,6 +222,10 @@ export function mountCoopWordSearchView(container, {
 
   const render = () => {
     if (destroyed) return;
+    // 保存捲動位置，避免即時同步重繪時右側題目區與得分榜自動跳動
+    const prevClueScroll = container.querySelector("#cws-clue-scroll")?.scrollTop || 0;
+    const prevRankScroll = container.querySelector("#cws-rank-scroll")?.scrollTop || 0;
+
     const hasRoom = Boolean(room && room.id && room.status && room.gridFlat);
     const words = hasRoom ? (Array.isArray(room.words) ? room.words : Object.values(room.words || {})) : [];
     const foundMap = hasRoom ? (room.found || {}) : {};
@@ -246,12 +262,12 @@ export function mountCoopWordSearchView(container, {
         <div class="academy-card p-4 sm:p-5 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-black border ${
+              <span id="cws-conn-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-black border ${
                 connState === "online"
                   ? "bg-emerald-50 text-jade border-emerald-300"
                   : "bg-rose-50 text-cinnabar border-rose-300"
               }">${connState === "online" ? "🟢 即時連線中" : "🔴 連線中斷"}</span>
-              <span class="text-xs font-black text-indigoInk">
+              <span id="cws-online-text" class="text-xs font-black text-indigoInk">
                 在線戰友：${onlineList.length > 0 ? onlineList.map((u) => escapeHtml(u.name || u.uid)).join("、") : "目前僅你一人"}
               </span>
             </div>
@@ -356,27 +372,27 @@ export function mountCoopWordSearchView(container, {
             </div>
           ` : ""}
 
-          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 lg:gap-5 items-start">
-            <!-- 左側：漢字字海盤面 -->
-            <div class="sm:col-span-7 academy-card p-2 md:p-3 lg:p-5 space-y-2.5 sm:sticky sm:top-20">
+          <div class="grid grid-cols-1 sm:grid-cols-[minmax(0,1.08fr)_minmax(260px,1fr)] lg:grid-cols-[minmax(0,500px)_minmax(0,1fr)] gap-3 lg:gap-4 items-start">
+            <!-- 左側：漢字字海盤面（貼齊左欄、不浪費留白，將空間留給右側題目） -->
+            <div class="academy-card p-2 md:p-3 lg:p-3.5 space-y-2 sm:sticky sm:top-20">
               <div class="flex flex-wrap items-center justify-between gap-1.5 text-xs font-black text-indigoInk">
                 <span>漢字字海（拖曳或點擊頭尾 4 字連線）</span>
                 <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigoInk border border-indigo-200">進度 ${foundCount} / ${totalWords}</span>
               </div>
               ${gridSize >= 10 ? `<div class="sm:hidden text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5 text-center"><i class="fa-solid fa-tablet-screen-button mr-1"></i>${gridSize}×${gridSize} 建議橫放手機或使用平板／電腦遊玩，拖曳連線更順手！</div>` : ""}
 
-              <div id="cws-grid" class="grid gap-[2px] md:gap-1 lg:gap-1.5 select-none touch-none mx-auto max-w-lg" style="grid-template-columns: repeat(${gridSize}, minmax(0, 1fr));">
+              <div id="cws-grid" class="grid gap-[2px] md:gap-[3px] lg:gap-1 select-none touch-none w-full" style="grid-template-columns: repeat(${gridSize}, minmax(0, 1fr));">
                 ${grid.map((row, r) => row.map((ch, c) => {
                   const key = `${r},${c}`;
                   const hlColor = cellHighlightMap.get(key);
-                  const wsTextCls = gridSize >= 12 ? "text-[11px] md:text-sm lg:text-lg" : gridSize >= 10 ? "text-xs md:text-base lg:text-lg" : "text-sm md:text-base lg:text-lg";
+                  const wsTextCls = gridSize >= 12 ? "text-xs sm:text-sm md:text-lg lg:text-xl" : gridSize >= 10 ? "text-sm sm:text-base md:text-xl lg:text-2xl" : "text-base sm:text-lg md:text-2xl";
                   return `
                     <button
                       type="button"
                       data-ws-cell="${key}"
                       data-r="${r}"
                       data-c="${c}"
-                      class="aspect-square rounded md:rounded-lg lg:rounded-xl border ${wsTextCls} font-serif font-black flex items-center justify-center transition cursor-pointer ${
+                      class="aspect-square rounded md:rounded-lg border ${wsTextCls} leading-none font-serif font-black flex items-center justify-center transition cursor-pointer ${
                         hlColor ? "text-slate-950 border-amber-400 shadow-sm" : "bg-white hover:bg-amber-50 border-[#DCE5F0] text-indigoInk"
                       }"
                       style="${hlColor ? `background-color: ${hlColor}40;` : ""}"
@@ -386,14 +402,14 @@ export function mountCoopWordSearchView(container, {
               </div>
             </div>
 
-            <!-- 右側：情境例句克漏字清單 ＋ 搶答得分榜 -->
-            <div class="sm:col-span-5 space-y-3 lg:space-y-4">
-              <div class="academy-card p-3 lg:p-4 space-y-2.5 lg:space-y-3">
-                <h4 class="font-serif font-black text-sm text-indigoInk flex items-center justify-between">
+            <!-- 右側：情境例句克漏字清單（主角）＋ 精簡橫向得分榜 -->
+            <div class="min-w-0 space-y-2.5 lg:space-y-3">
+              <div class="academy-card p-3 lg:p-4 space-y-2.5">
+                <h4 class="font-serif font-black text-sm text-indigoInk flex items-center justify-between gap-2">
                   <span>${activeClueMode === "meaning" ? "🧠 解釋找成語清單" : activeClueMode === "idiom" ? "👀 成語尋寶清單" : "📖 情境例句克漏字清單"}</span>
-                  <span class="text-[11px] text-cinnabar font-black">先完成正確者 +${COOP_PER_IDIOM_POINTS} 點</span>
+                  <span class="text-[11px] text-cinnabar font-black shrink-0">先完成正確者 +${COOP_PER_IDIOM_POINTS} 點</span>
                 </h4>
-                <div class="space-y-2 sm:max-h-[60dvh] lg:max-h-[420px] overflow-y-auto pr-1">
+                <div id="cws-clue-scroll" class="space-y-2 sm:max-h-[65dvh] lg:max-h-[540px] overflow-y-auto pr-1">
                   ${words.map((w, idx) => {
                     const rec = foundMap[w.id];
                     const isFound = Boolean(rec);
@@ -425,20 +441,21 @@ export function mountCoopWordSearchView(container, {
                 </div>
               </div>
 
-              <div class="academy-card p-4 space-y-2.5">
-                <h4 class="font-serif font-black text-sm text-indigoInk">🏆 本局搶答得分榜</h4>
+              <div class="academy-card p-3 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <h4 class="font-serif font-black text-xs sm:text-sm text-indigoInk">🏆 本局搶答得分榜</h4>
+                  ${rankList.length > 0 ? `<span class="text-[11px] font-bold text-mutedText">共 ${rankList.length} 人</span>` : ""}
+                </div>
                 ${rankList.length === 0 ? `
                   <p class="text-xs text-mutedText font-bold">尚無人破題，快去字海搶下第一分！</p>
                 ` : `
-                  <div class="space-y-1.5">
+                  <div id="cws-rank-scroll" class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-1">
                     ${rankList.map((r, i) => `
-                      <div class="flex items-center justify-between text-xs p-2 rounded-xl bg-[#FAFBFD] border border-[#E3EAF3]">
-                        <div class="flex items-center gap-2 font-black text-indigoInk">
-                          <span>${i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`}</span>
-                          <span class="w-2.5 h-2.5 rounded-full inline-block" style="background-color:${escapeHtml(r.color)}"></span>
-                          <span>${escapeHtml(r.name)}</span>
-                        </div>
-                        <span class="font-black text-cinnabar">${r.count} 題（+${r.count * COOP_PER_IDIOM_POINTS} 點）</span>
+                      <div class="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-full bg-[#FAFBFD] border border-[#E3EAF3]">
+                        <span>${i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`}</span>
+                        <span class="w-2 h-2 rounded-full inline-block shrink-0" style="background-color:${escapeHtml(r.color)}"></span>
+                        <span class="font-black text-indigoInk max-w-[76px] truncate">${escapeHtml(r.name)}</span>
+                        <span class="font-black text-cinnabar">${r.count}題</span>
                       </div>
                     `).join("")}
                   </div>
@@ -451,6 +468,12 @@ export function mountCoopWordSearchView(container, {
     `;
 
     if (feedbackMsg) setFeedback(feedbackMsg, feedbackTone);
+
+    // 還原捲動位置
+    const nextClueScroll = container.querySelector("#cws-clue-scroll");
+    if (nextClueScroll && prevClueScroll > 0) nextClueScroll.scrollTop = prevClueScroll;
+    const nextRankScroll = container.querySelector("#cws-rank-scroll");
+    if (nextRankScroll && prevRankScroll > 0) nextRankScroll.scrollTop = prevRankScroll;
 
     container.querySelector("#cws-clue-mode-sel")?.addEventListener("change", (e) => {
       selectedClueMode = e.target.value;
@@ -548,10 +571,14 @@ export function mountCoopWordSearchView(container, {
     "wordSearchRoom",
     (nextRoom) => {
       if (destroyed) return;
-      const sig = buildRoomSig(nextRoom);
-      if (sig === lastRoomSig) return;
-      lastRoomSig = sig;
       room = nextRoom;
+      const sig = buildRoomSig(nextRoom);
+      if (sig === lastRoomSig) {
+        // 僅在線名單異動時局部更新文字，絕不重繪棋盤與右側題目區
+        syncOnlineAndConnUI();
+        return;
+      }
+      lastRoomSig = sig;
       if (room?.lastEvent?.at && Number(room.lastEvent.at) > lastNotifiedEventAt) {
         lastNotifiedEventAt = Number(room.lastEvent.at);
         if (room.lastEvent.text) feedbackMsg = room.lastEvent.text;
@@ -559,8 +586,9 @@ export function mountCoopWordSearchView(container, {
       render();
     },
     (st) => {
+      if (st === connState) return;
       connState = st;
-      render();
+      syncOnlineAndConnUI();
     },
     db
   );
