@@ -2006,6 +2006,10 @@ export default {
 
     // ==================== 遊戲 5：漢字字海尋寶（Word Search） ====================
     const startWordSearchGame = async (presetKey = "medium", levelFilter = "ALL", initialClueMode = "meaning") => {
+      const menu = container.querySelector("#g-game-menu");
+      const stage = container.querySelector("#g-game-stage");
+      if (!menu || !stage) return;
+
       if (fullBank.length < 8) {
         window.showToast?.("成語題庫載入中，請稍後再試！", "warn");
         return;
@@ -2173,7 +2177,12 @@ export default {
             return btn ? { r: Number(btn.getAttribute("data-r")), c: Number(btn.getAttribute("data-c")) } : null;
           };
           const submitLine = async (cells) => {
-            if (!cells || cells.length !== 4) return;
+            if (!cells || cells.length !== 4) {
+              if (cells && cells.length >= 2) {
+                window.showToast?.(`請剛好連線 4 個字喔！（目前選了 ${cells.length} 格）`, "warn");
+              }
+              return;
+            }
             const formed = cells.map((p) => puzzle.grid[p.r]?.[p.c] || "").join("");
             const hit = words.find((w) => !foundIds.has(w.id) && (sameEndpoints(cells, w) || w.idiom === formed));
             if (!hit) {
@@ -2216,7 +2225,7 @@ export default {
             dragCells = snapLineBetween(dragStart.r, dragStart.c, cell.r, cell.c);
             paintPreview();
           });
-          gridEl.addEventListener("pointerup", async (e) => {
+          const handlePointerEnd = async (e) => {
             if (!isDragging || !dragStart) return;
             isDragging = false;
             const endCell = getCell(e.clientX, e.clientY);
@@ -2232,6 +2241,18 @@ export default {
               dragCells = [];
               paintPreview();
               await submitLine(line);
+            }
+          };
+          gridEl.addEventListener("pointerup", handlePointerEnd);
+          gridEl.addEventListener("pointercancel", () => {
+            isDragging = false;
+            dragStart = null;
+            dragCells = [];
+            paintPreview();
+          });
+          gridEl.addEventListener("pointerleave", (e) => {
+            if (isDragging && e.buttons === 0) {
+              handlePointerEnd(e);
             }
           });
         }

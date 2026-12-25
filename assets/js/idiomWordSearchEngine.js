@@ -203,7 +203,7 @@ export function generateIdiomWordSearchPuzzle(idiomList = [], presetKey = "mediu
         id: String(item.ID || `W_${placedWords.length + 1}`),
         idiom,
         level: String(item.Level || "Lv1"),
-        zhuyin: String(item.Zhuyin || ""),
+        zhuyin: String(item["注音"] ?? item.zhuyin ?? item.Zhuyin ?? ""),
         clozeText: prompt.clozeText,
         meaningHint: prompt.meaningHint,
         hasSentence: prompt.hasSentence,
