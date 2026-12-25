@@ -66,9 +66,9 @@ function openGroupsLockedModal() {
 
   const modal = document.createElement("div");
   modal.id = "cht-groups-locked-modal";
-  modal.className = "fixed inset-0 z-[140] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in";
+  modal.className = "fixed inset-0 z-[140] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-fade-in";
   modal.innerHTML = `
-    <div class="w-full max-w-lg bg-[#FFFDF9] rounded-3xl border-2 border-[#E5D9C4] shadow-2xl p-6 sm:p-7 space-y-5">
+    <div class="w-full max-w-lg max-h-[90dvh] overflow-y-auto bg-[#FFFDF9] rounded-3xl border-2 border-[#E5D9C4] shadow-2xl p-5 sm:p-7 space-y-5 my-auto">
       <div class="flex items-start justify-between gap-3">
         <div class="space-y-1">
           <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-stone-200 text-stone-700 text-[11px] font-black">

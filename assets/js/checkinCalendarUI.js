@@ -121,7 +121,7 @@ export function mountCheckinCalendar(targetEl, store, { onCheckinDone } = {}) {
             </button>
           </div>
 
-          <div class="grid grid-cols-7 gap-1.5 text-center">
+          <div class="grid grid-cols-7 gap-1 sm:gap-1.5 text-center">
             ${WEEKDAYS.map((w, i) => `
               <div class="text-[11px] font-black py-1 ${i === 0 || i === 6 ? "text-cinnabar" : "text-mutedText"}">${escapeHtml(w)}</div>
             `).join("")}

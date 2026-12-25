@@ -193,7 +193,7 @@ export default {
           </div>
 
           <!-- 遊戲進行舞台 -->
-          <div id="g-game-stage" class="hidden academy-card p-5 sm:p-7 space-y-5"></div>
+          <div id="g-game-stage" class="hidden academy-card p-3 sm:p-5 lg:p-7 space-y-5"></div>
         </div>
       </div>
     `;
@@ -721,10 +721,10 @@ export default {
         });
 
         const cellFontClass = puzzle.size === 7
-          ? "text-xl sm:text-2xl"
+          ? "text-lg sm:text-2xl"
           : puzzle.size === 8
-            ? "text-lg sm:text-xl"
-            : "text-base sm:text-lg";
+            ? "text-base sm:text-xl"
+            : "text-sm sm:text-lg";
 
         const activeClueText = activeWord
           ? resolveIdiomExplanation(activeWord.item, activeExpSource).text
@@ -767,12 +767,14 @@ export default {
             </div>
           </div>
 
-          <!-- 主互動區：進行中採「左棋盤＋右候選字與提示」並排；通關後展開完整結算 -->
+          <!-- 主互動區：進行中採「左棋盤＋右候選字與提示」並排（平板與桌機即並排）；通關後展開完整結算 -->
           ${!allDone ? `
-            <div class="grid grid-cols-1 lg:grid-cols-[minmax(360px,450px)_1fr] gap-5 items-start">
+            <div class="grid grid-cols-1 md:grid-cols-[minmax(330px,1.12fr)_minmax(240px,1fr)] lg:grid-cols-[minmax(360px,450px)_1fr] gap-3.5 lg:gap-5 items-start">
               <!-- 左側：固定 N×N 正方形縱橫填字棋盤 -->
-              <div class="mx-auto lg:mx-0 w-full max-w-[450px] p-2.5 sm:p-3 rounded-2xl bg-paperDark border-2 border-stone-200 shadow-inner">
-                <div class="grid gap-1 sm:gap-1.5" style="grid-template-columns: repeat(${puzzle.size}, minmax(0, 1fr));">
+              <div class="mx-auto md:mx-0 w-full max-w-[450px] space-y-2 md:sticky md:top-20">
+                ${puzzle.size >= 8 ? `<div class="sm:hidden text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5 text-center"><i class="fa-solid fa-tablet-screen-button mr-1"></i>建議橫放手機或使用平板／電腦遊玩，點選會更順手喔！</div>` : ""}
+                <div class="p-1.5 sm:p-2 lg:p-3 rounded-2xl bg-paperDark border-2 border-stone-200 shadow-inner">
+                  <div class="grid gap-0.5 lg:gap-1.5" style="grid-template-columns: repeat(${puzzle.size}, minmax(0, 1fr));">
                   ${Array.from({ length: puzzle.size }, (_, r) =>
                     Array.from({ length: puzzle.size }, (_, c) => {
                       const cell = puzzle.grid[r][c];
@@ -819,6 +821,7 @@ export default {
                       `;
                     }).join("")
                   ).join("")}
+                  </div>
                 </div>
               </div>
 
@@ -2104,19 +2107,21 @@ export default {
             </div>
           ` : ""}
 
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            <div class="lg:col-span-7">
-              <div id="solo-ws-grid" class="grid gap-1 sm:gap-1.5 select-none touch-none mx-auto max-w-lg" style="grid-template-columns: repeat(${puzzle.size}, minmax(0, 1fr));">
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 lg:gap-5 items-start">
+            <div class="sm:col-span-7 space-y-2 sm:sticky sm:top-20">
+              ${puzzle.size >= 10 ? `<div class="sm:hidden text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5 text-center"><i class="fa-solid fa-tablet-screen-button mr-1"></i>${puzzle.size}×${puzzle.size} 建議橫放手機或使用平板／電腦遊玩，拖曳連線更順手！</div>` : ""}
+              <div id="solo-ws-grid" class="grid gap-[2px] md:gap-1 lg:gap-1.5 select-none touch-none mx-auto max-w-lg" style="grid-template-columns: repeat(${puzzle.size}, minmax(0, 1fr));">
                 ${puzzle.grid.map((row, r) => row.map((ch, c) => {
                   const k = `${r},${c}`;
                   const col = hlMap.get(k);
+                  const wsTextCls = puzzle.size >= 12 ? "text-[11px] md:text-sm lg:text-lg" : puzzle.size >= 10 ? "text-xs md:text-base lg:text-lg" : "text-sm md:text-base lg:text-lg";
                   return `
                     <button
                       type="button"
                       data-solo-ws-cell="${k}"
                       data-r="${r}"
                       data-c="${c}"
-                      class="aspect-square rounded-lg sm:rounded-xl border text-sm sm:text-base md:text-lg font-serif font-black flex items-center justify-center transition cursor-pointer ${
+                      class="aspect-square rounded md:rounded-lg lg:rounded-xl border ${wsTextCls} font-serif font-black flex items-center justify-center transition cursor-pointer ${
                         col ? "text-slate-950 border-amber-400 shadow-sm" : "bg-white hover:bg-amber-50 border-[#DCE5F0] text-indigoInk"
                       }"
                       style="${col ? `background-color: ${col}40;` : ""}"
@@ -2126,7 +2131,7 @@ export default {
               </div>
             </div>
 
-            <div class="lg:col-span-5 space-y-2 max-h-[460px] overflow-y-auto pr-1">
+            <div class="sm:col-span-5 space-y-2 sm:max-h-[72dvh] lg:max-h-[460px] overflow-y-auto pr-1">
               ${words.map((w, idx) => {
                 const isFound = foundIds.has(w.id);
                 const col = COLORS[idx % COLORS.length];

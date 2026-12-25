@@ -167,9 +167,9 @@ export function showWrongReviewModal(correctItems = []) {
     }
 
     const overlay = document.createElement("div");
-    overlay.className = "fixed inset-0 z-[75] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4";
+    overlay.className = "fixed inset-0 z-[75] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto";
     overlay.innerHTML = `
-      <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border-2 border-amber-300 animate-fade-in">
+      <div class="bg-white rounded-3xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-6 shadow-2xl border-2 border-amber-300 my-auto animate-fade-in">
         <div class="flex items-center gap-2.5 mb-2">
           <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-lg">
             <i class="fa-solid fa-clipboard-check"></i>

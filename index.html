@@ -51,7 +51,7 @@
       }
     };
   </script>
-  <link rel="stylesheet" href="./assets/css/theme.css?v=20261209d" />
+  <link rel="stylesheet" href="./assets/css/theme.css?v=20261226a" />
 </head>
 <body class="min-h-screen flex flex-col selection:bg-indigoInk selection:text-white">
 
@@ -70,7 +70,7 @@
       </button>
 
       <!-- 中央：單列主導覽書籤（由 router.js 動態渲染） -->
-      <nav id="desktop-nav-menu" class="hidden md:flex items-center gap-0.5 min-w-0 mr-auto ml-1 lg:ml-3" aria-label="主導覽"></nav>
+      <nav id="desktop-nav-menu" class="hidden md:flex items-center gap-0.5 min-w-0 mr-auto ml-1 lg:ml-3 overflow-x-auto no-scrollbar" aria-label="主導覽"></nav>
 
       <!-- 右側：點數膠囊 ＋ 貓咪小書生頭像設定選單 -->
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -97,7 +97,7 @@
           </button>
 
           <!-- 收納式個人狀態與快捷控制選單（完整保留所有原生 ID 供 UserStore / AccessGate / SoundFX 綁定） -->
-          <div id="avatar-popover" class="hidden absolute right-0 mt-2 w-72 bg-[#FFFDF9] border-[1.5px] border-[#DFD2BC] rounded-2xl shadow-xl p-4 space-y-3 z-50 animate-fade-in">
+          <div id="avatar-popover" class="hidden absolute right-0 mt-2 w-72 max-w-[calc(100vw-1.5rem)] max-h-[80dvh] overflow-y-auto bg-[#FFFDF9] border-[1.5px] border-[#DFD2BC] rounded-2xl shadow-xl p-4 space-y-3 z-50 animate-fade-in">
             <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#EFE6D6]">
               <div class="flex items-center gap-2.5 min-w-0">
                 <img id="popover-avatar-img" src="./assets/img/storybook/mascot-avatar.jpg" alt="學員頭像" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='./assets/img/storybook/mascot-avatar.jpg';}" class="w-10 h-10 rounded-full object-cover border border-amber-300 shrink-0" />
@@ -189,7 +189,7 @@
         <span class="font-serif font-bold text-indigoInk">智柏數位教育｜成語文豪學院</span> — 分級成語素養互動學習平台
       </div>
       <div class="text-center font-medium text-mutedText">
-        © 2026 智柏數位教育工作室. 版權所有，未經授權請勿轉載。
+        © 2026 智柏數位教育工作室. 版權所有，未經授權請勿轉載。<span class="hidden lg:inline">｜建議使用平板或電腦獲得最佳學習體驗</span>
       </div>
       <div class="flex items-center gap-4">
         <span>客服信箱：<a href="mailto:robertung.edu@gmail.com" class="font-bold text-indigoInk hover:underline">robertung.edu@gmail.com</a></span>

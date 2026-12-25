@@ -591,9 +591,9 @@ export default {
 
       const modal = document.createElement("div");
       modal.id = "cht-card-trade-modal";
-      modal.className = "fixed inset-0 z-[130] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in";
+      modal.className = "fixed inset-0 z-[130] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-fade-in";
       modal.innerHTML = `
-        <div class="w-full max-w-md bg-[#FFFDF9] rounded-3xl border-2 border-amber-300 shadow-2xl p-5 sm:p-6 space-y-4">
+        <div class="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-[#FFFDF9] rounded-3xl border-2 border-amber-300 shadow-2xl p-5 sm:p-6 space-y-4 my-auto">
           <div class="flex items-start justify-between gap-2">
             <div>
               <span class="px-2 py-0.5 rounded-md text-[11px] font-black bg-amber-100 text-amber-950">${escapeHtml(offerCard.category || "精選")}系列・目前持有 ×${cnt}</span>

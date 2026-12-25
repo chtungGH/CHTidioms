@@ -1434,9 +1434,9 @@ export default {
     }) => {
       return new Promise((resolve) => {
         const modal = document.createElement("div");
-        modal.className = "fixed inset-0 z-[120] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4";
+        modal.className = "fixed inset-0 z-[120] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto";
         modal.innerHTML = `
-          <div class="w-full max-w-md rounded-2xl bg-white border-2 border-indigoInk shadow-2xl p-5 sm:p-6 space-y-4 animate-fade-in">
+          <div class="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white border-2 border-indigoInk shadow-2xl p-5 sm:p-6 space-y-4 my-auto animate-fade-in">
             <div class="flex items-center justify-between gap-2">
               <h3 class="font-serif font-black text-lg text-indigoInk">${escapeHtml(title)}</h3>
               <button type="button" data-bm-cancel class="w-8 h-8 rounded-lg hover:bg-stone-100 text-mutedText cursor-pointer">
@@ -1520,9 +1520,9 @@ export default {
     const openSimpleConfirmModal = ({ title, message, confirmLabel = "確定", danger = true }) => {
       return new Promise((resolve) => {
         const modal = document.createElement("div");
-        modal.className = "fixed inset-0 z-[120] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4";
+        modal.className = "fixed inset-0 z-[120] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto";
         modal.innerHTML = `
-          <div class="w-full max-w-md rounded-2xl bg-white border-2 ${danger ? "border-cinnabar" : "border-indigoInk"} shadow-2xl p-5 sm:p-6 space-y-4 animate-fade-in">
+          <div class="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white border-2 ${danger ? "border-cinnabar" : "border-indigoInk"} shadow-2xl p-5 sm:p-6 space-y-4 my-auto animate-fade-in">
             <h3 class="font-serif font-black text-lg ${danger ? "text-cinnabar" : "text-indigoInk"}">${escapeHtml(title)}</h3>
             <p class="text-xs sm:text-sm text-inkText leading-relaxed">${escapeHtml(message)}</p>
             <div class="flex justify-end gap-2 pt-1">

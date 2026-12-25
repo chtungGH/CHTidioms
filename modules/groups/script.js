@@ -311,7 +311,7 @@ export default {
 
       const modal = document.createElement("div");
       modal.id = "cht-grp-lib-full-modal";
-      modal.className = "fixed inset-0 z-[135] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in";
+      modal.className = "fixed inset-0 z-[135] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fade-in";
       modal.innerHTML = `
         <div class="w-full max-w-lg rounded-3xl bg-[#FBF6EC] border-2 border-amber-300 shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
           <div class="px-5 py-4 bg-white border-b border-stone-200 flex items-start justify-between gap-3">
@@ -2152,7 +2152,7 @@ export default {
                         <span class="px-2 py-0.5 rounded bg-white border border-stone-200 font-black text-[10px] text-mutedText">${escapeHtml(offerCat)}系列</span>
                       </div>
 
-                      <div class="grid grid-cols-11 items-center gap-2 text-center">
+                      <div class="grid grid-cols-11 items-center gap-1 sm:gap-2 text-center">
                         <div class="col-span-5 rounded-xl bg-white border border-stone-200 p-2">
                           ${tr.offerImageUrl ? `<img src="${escapeHtml(tr.offerImageUrl)}" alt="${escapeHtml(offerName)}" onerror="this.style.display='none'" class="w-14 h-20 object-cover rounded-lg mx-auto mb-1.5" />` : ""}
                           <div class="text-[11px] font-black text-indigoInk truncate">${escapeHtml(offerName)}</div>
@@ -2245,9 +2245,9 @@ export default {
 
       const modal = document.createElement("div");
       modal.id = "cht-grp-card-action-modal";
-      modal.className = "fixed inset-0 z-[140] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in";
+      modal.className = "fixed inset-0 z-[140] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-fade-in";
       modal.innerHTML = `
-        <div class="w-full max-w-md bg-[#FFFDF9] rounded-3xl border-2 border-amber-300 shadow-2xl p-5 sm:p-6 space-y-4">
+        <div class="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-[#FFFDF9] rounded-3xl border-2 border-amber-300 shadow-2xl p-5 sm:p-6 space-y-4 my-auto">
           <div class="flex items-start justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
               ${card.imageUrl ? `<img src="${escapeHtml(card.imageUrl)}" alt="${escapeHtml(card.name)}" onerror="this.style.display='none'" class="w-12 h-16 rounded-xl object-cover border border-amber-300 shrink-0" />` : ""}

@@ -356,25 +356,27 @@ export function mountCoopWordSearchView(container, {
             </div>
           ` : ""}
 
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 lg:gap-5 items-start">
             <!-- 左側：漢字字海盤面 -->
-            <div class="lg:col-span-7 academy-card p-3 sm:p-5 space-y-3">
-              <div class="flex items-center justify-between text-xs font-black text-indigoInk">
+            <div class="sm:col-span-7 academy-card p-2 md:p-3 lg:p-5 space-y-2.5 sm:sticky sm:top-20">
+              <div class="flex flex-wrap items-center justify-between gap-1.5 text-xs font-black text-indigoInk">
                 <span>漢字字海（拖曳或點擊頭尾 4 字連線）</span>
                 <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigoInk border border-indigo-200">進度 ${foundCount} / ${totalWords}</span>
               </div>
+              ${gridSize >= 10 ? `<div class="sm:hidden text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5 text-center"><i class="fa-solid fa-tablet-screen-button mr-1"></i>${gridSize}×${gridSize} 建議橫放手機或使用平板／電腦遊玩，拖曳連線更順手！</div>` : ""}
 
-              <div id="cws-grid" class="grid gap-1 sm:gap-1.5 select-none touch-none mx-auto max-w-lg" style="grid-template-columns: repeat(${gridSize}, minmax(0, 1fr));">
+              <div id="cws-grid" class="grid gap-[2px] md:gap-1 lg:gap-1.5 select-none touch-none mx-auto max-w-lg" style="grid-template-columns: repeat(${gridSize}, minmax(0, 1fr));">
                 ${grid.map((row, r) => row.map((ch, c) => {
                   const key = `${r},${c}`;
                   const hlColor = cellHighlightMap.get(key);
+                  const wsTextCls = gridSize >= 12 ? "text-[11px] md:text-sm lg:text-lg" : gridSize >= 10 ? "text-xs md:text-base lg:text-lg" : "text-sm md:text-base lg:text-lg";
                   return `
                     <button
                       type="button"
                       data-ws-cell="${key}"
                       data-r="${r}"
                       data-c="${c}"
-                      class="aspect-square rounded-lg sm:rounded-xl border text-sm sm:text-base md:text-lg font-serif font-black flex items-center justify-center transition cursor-pointer ${
+                      class="aspect-square rounded md:rounded-lg lg:rounded-xl border ${wsTextCls} font-serif font-black flex items-center justify-center transition cursor-pointer ${
                         hlColor ? "text-slate-950 border-amber-400 shadow-sm" : "bg-white hover:bg-amber-50 border-[#DCE5F0] text-indigoInk"
                       }"
                       style="${hlColor ? `background-color: ${hlColor}40;` : ""}"
@@ -385,13 +387,13 @@ export function mountCoopWordSearchView(container, {
             </div>
 
             <!-- 右側：情境例句克漏字清單 ＋ 搶答得分榜 -->
-            <div class="lg:col-span-5 space-y-4">
-              <div class="academy-card p-4 space-y-3">
+            <div class="sm:col-span-5 space-y-3 lg:space-y-4">
+              <div class="academy-card p-3 lg:p-4 space-y-2.5 lg:space-y-3">
                 <h4 class="font-serif font-black text-sm text-indigoInk flex items-center justify-between">
                   <span>${activeClueMode === "meaning" ? "🧠 解釋找成語清單" : activeClueMode === "idiom" ? "👀 成語尋寶清單" : "📖 情境例句克漏字清單"}</span>
                   <span class="text-[11px] text-cinnabar font-black">先完成正確者 +${COOP_PER_IDIOM_POINTS} 點</span>
                 </h4>
-                <div class="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                <div class="space-y-2 sm:max-h-[60dvh] lg:max-h-[420px] overflow-y-auto pr-1">
                   ${words.map((w, idx) => {
                     const rec = foundMap[w.id];
                     const isFound = Boolean(rec);

@@ -61,6 +61,33 @@ body {
     linear-gradient(180deg, #FBF7EE 0%, #F4ECDD 100%);
   background-size: 26px 26px, 100% 100%;
   background-attachment: fixed;
+  overflow-x: clip;
+}
+
+html {
+  overflow-x: clip;
+}
+
+/* 觸控裝置優化：移除點擊雙擊縮放延遲，並修正 iOS Safari background-attachment: fixed 捲動閃爍 */
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  body {
+    background-attachment: scroll !important;
+  }
+}
+
+/* 手機版防止 iOS Safari 聚焦 input/select/textarea 時自動放大畫面 */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
 }
 
 html[data-theme="celadon"] body {
@@ -387,6 +414,36 @@ html[data-theme="sakura"] .hero-banner-scrim {
     rgba(253, 246, 247, 0.14) 64%,
     rgba(253, 246, 247, 0) 100%
   ) !important;
+}
+
+/* 手機窄螢幕強化橫幅遮罩可讀性，確保右側換行文字在插畫上依然清晰 */
+@media (max-width: 639px) {
+  .hero-banner-scrim {
+    background: linear-gradient(
+      180deg,
+      rgba(251, 246, 236, 0.90) 0%,
+      rgba(251, 246, 236, 0.84) 65%,
+      rgba(251, 246, 236, 0.72) 100%
+    ) !important;
+  }
+
+  html[data-theme="celadon"] .hero-banner-scrim {
+    background: linear-gradient(
+      180deg,
+      rgba(242, 246, 243, 0.92) 0%,
+      rgba(242, 246, 243, 0.86) 65%,
+      rgba(242, 246, 243, 0.74) 100%
+    ) !important;
+  }
+
+  html[data-theme="sakura"] .hero-banner-scrim {
+    background: linear-gradient(
+      180deg,
+      rgba(253, 246, 247, 0.92) 0%,
+      rgba(253, 246, 247, 0.86) 65%,
+      rgba(253, 246, 247, 0.74) 100%
+    ) !important;
+  }
 }
 
 /* 青瓷雅韻：統一將暖紙內嵌色微調成淡青宣紙，呈現沉靜一致的文創書院質感 */
@@ -755,5 +812,6 @@ html[data-font-scale="large"] [id$="-modal"] .text-xl:not(i) {
 }
 
 html[data-font-scale="large"] #app-view .fc-card-wrap {
-  height: 17.5rem;
+  height: auto;
+  min-height: 17.5rem;
 }

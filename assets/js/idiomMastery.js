@@ -757,9 +757,9 @@ export function confirmCommitMasteredModal(idiomNames = [], libraryName = SYSTEM
 
     const overlay = document.createElement("div");
     overlay.id = "chtidiom-master-confirm-modal";
-    overlay.className = "fixed inset-0 z-[90] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4";
+    overlay.className = "fixed inset-0 z-[90] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto";
     overlay.innerHTML = `
-      <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border-2 border-amber-400 text-center space-y-4 animate-fade-in" onclick="event.stopPropagation()">
+      <div class="bg-white rounded-3xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-6 shadow-2xl border-2 border-amber-400 text-center space-y-4 my-auto animate-fade-in" onclick="event.stopPropagation()">
         <div class="w-14 h-14 rounded-2xl bg-amber-100 text-cinnabar flex items-center justify-center text-2xl mx-auto shadow-sm">
           <i class="fa-solid fa-triangle-exclamation"></i>
         </div>
