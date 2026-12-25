@@ -11,12 +11,21 @@ import { buildIdiomClozePrompt } from "../../assets/js/idiomWordSearchEngine.js"
 import {
   COOP_RACE_REWARDS,
   COOP_PER_IDIOM_POINTS,
+  COOP_MAX_PLAYER_OPTIONS,
+  loadCoopGamePrefs,
+  saveCoopGamePrefs,
+  openCoopStartConfirmModal,
+  renderPortraitHintBannerHtml,
+  checkRoomCapacity,
+  getActiveOnlineList,
   subscribeCoopGameRoom,
+  subscribeCoopRoomList,
   enterCoopGamePresence,
   startNewCoopClozeRaceRoom,
   claimCoopClozeRaceQuestion,
   autoResolveCoopClozeRaceTimeout,
   endCoopClozeRaceRoom,
+  deleteCoopRoom,
   claimCoopClearReward,
   buildCoopContributorRank
 } from "../../assets/js/groupCoopGamesStore.js";
@@ -65,17 +74,33 @@ export function mountCoopClozeRaceView(container, {
 } = {}) {
   if (!container || !groupId) return () => {};
 
+  const defaultPrefs = loadCoopGamePrefs("clozerace", {
+    source: "ALL",
+    sentenceTier: window.UserStore?.getDefaultSentenceTier?.() || "low",
+    count: 20,
+    tileCount: 12,
+    hintSeconds: 20,
+    timeoutSeconds: 60,
+    teacherDelaySeconds: 5,
+    maxPlayers: 0
+  });
+
   let destroyed = false;
+  let activeRoomKey = "clozeRaceRoom";
+  let roomList = [];
   let room = null;
+  let unsubActiveRoom = null;
+  let leaveActivePresence = null;
   let lastRoomSig = "";
   let connState = "online";
-  let selectedSource = "ALL"; // ALL | Lv1..Lv4 | PACK:<packId>
-  let selectedSentenceTier = window.UserStore?.getDefaultSentenceTier?.() || "low";
-  let selectedCount = 20;
-  let selectedTileCount = 12;
-  let selectedHintSeconds = 20;
-  let selectedTimeoutSeconds = 60;
-  let selectedTeacherDelaySeconds = 5;
+  let selectedSource = defaultPrefs.source || "ALL";
+  let selectedSentenceTier = defaultPrefs.sentenceTier || "low";
+  let selectedCount = Number(defaultPrefs.count || 20);
+  let selectedTileCount = Number(defaultPrefs.tileCount || 12);
+  let selectedHintSeconds = Number(defaultPrefs.hintSeconds ?? 20);
+  let selectedTimeoutSeconds = Number(defaultPrefs.timeoutSeconds ?? 60);
+  let selectedTeacherDelaySeconds = Number(defaultPrefs.teacherDelaySeconds ?? 5);
+  let selectedMaxPlayers = Number(defaultPrefs.maxPlayers || 0);
   let slotPicks = [null, null, null, null]; // 每格存 { tileIdx, ch } 或 null
   let lastQuestionIdx = -1;
   let hintRevealedForIdx = -1;
@@ -90,19 +115,31 @@ export function mountCoopClozeRaceView(container, {
 
   const buildRoomSig = (r) => {
     if (!r) return "null";
-    const onlineSig = Object.values(r.online || {})
-      .map((u) => `${u?.uid || ""}:${u?.name || ""}`)
-      .sort()
-      .join("|");
     return JSON.stringify({
       id: r.id || "",
       status: r.status || "",
       currentIdx: r.currentIdx ?? 0,
       answers: r.answers || null,
       rewardClaimed: r.rewardClaimed || null,
-      lastEvent: r.lastEvent || null,
-      onlineSig
+      lastEvent: r.lastEvent || null
     });
+  };
+
+  const syncOnlineAndConnUI = () => {
+    const badge = container.querySelector("#ccr-conn-badge");
+    if (badge) {
+      badge.className = `px-2.5 py-0.5 rounded-full text-[11px] font-black border ${
+        connState === "online"
+          ? "bg-emerald-50 text-jade border-emerald-300"
+          : "bg-rose-50 text-cinnabar border-rose-300"
+      }`;
+      badge.textContent = connState === "online" ? "🟢 即時連線中" : "🔴 連線中斷";
+    }
+    const onlineEl = container.querySelector("#ccr-online-text");
+    if (onlineEl) {
+      const list = getActiveOnlineList(room);
+      onlineEl.textContent = `在線戰友：${list.length > 0 ? list.map((u) => u.name || u.uid).join("、") : "目前僅你一人"}`;
+    }
   };
 
   const setFeedback = (msg, tone = "info") => {
@@ -197,7 +234,7 @@ export function mountCoopClozeRaceView(container, {
 
     if (timeoutLimitSec > 0 && elapsedSec >= timeoutLimitSec && timeoutTriggeredForIdx !== qIdx) {
       timeoutTriggeredForIdx = qIdx;
-      autoResolveCoopClozeRaceTimeout(groupId, qIdx, curQ.idiom, db).then((res) => {
+      autoResolveCoopClozeRaceTimeout(groupId, qIdx, curQ.idiom, db, activeRoomKey).then((res) => {
         if (res?.resolved && !destroyed) {
           setFeedback(`⏰ 第 ${qIdx + 1} 題無人搶答，已自動公布解答：「${curQ.idiom}」`, "info");
         }
@@ -205,10 +242,39 @@ export function mountCoopClozeRaceView(container, {
     }
   };
 
-  const handleStartNewRound = async () => {
+  const attachRoomSubscription = (nextRoomKey) => {
+    if (unsubActiveRoom) { try { unsubActiveRoom(); } catch {} unsubActiveRoom = null; }
+    if (leaveActivePresence) { try { leaveActivePresence(); } catch {} leaveActivePresence = null; }
+    activeRoomKey = nextRoomKey || "clozeRaceRoom";
+    lastRoomSig = "";
+    unsubActiveRoom = subscribeCoopGameRoom(
+      groupId,
+      activeRoomKey,
+      (nextRoom) => {
+        if (destroyed) return;
+        room = nextRoom;
+        const sig = buildRoomSig(nextRoom);
+        if (sig === lastRoomSig) {
+          syncOnlineAndConnUI();
+          return;
+        }
+        lastRoomSig = sig;
+        render();
+      },
+      (st) => {
+        if (st === connState) return;
+        connState = st;
+        syncOnlineAndConnUI();
+      },
+      db
+    );
+    leaveActivePresence = enterCoopGamePresence(groupId, activeRoomKey, db);
+  };
+
+  const executeStartNewRound = async (asNewRoom = false) => {
     if (!canManage || isStarting) return;
     isStarting = true;
-    const btn = container.querySelector("#ccr-start-btn");
+    const btn = container.querySelector(asNewRoom ? "#ccr-new-room-btn" : "#ccr-start-btn");
     if (btn) {
       btn.disabled = true;
       btn.textContent = "準備題庫與字塊中...";
@@ -276,13 +342,17 @@ export function mountCoopClozeRaceView(container, {
       hintRevealedForIdx = -1;
       timeoutTriggeredForIdx = -1;
       teacherUnlockedForIdx = -1;
-      await startNewCoopClozeRaceRoom(groupId, questions, {
+      const created = await startNewCoopClozeRaceRoom(groupId, questions, {
         sourceLabel,
         tileCount: selectedTileCount,
         hintSeconds: selectedHintSeconds,
         timeoutSeconds: selectedTimeoutSeconds,
-        teacherDelaySeconds: selectedTeacherDelaySeconds
+        teacherDelaySeconds: selectedTeacherDelaySeconds,
+        maxPlayers: selectedMaxPlayers,
+        roomTitle: asNewRoom ? `第 ${roomList.length + 1} 桌` : (room?.roomTitle || "第 1 桌"),
+        roomKey: asNewRoom ? "NEW" : activeRoomKey
       }, db);
+      if (asNewRoom && created?.roomKey) attachRoomSubscription(created.roomKey);
       window.SoundFX?.playTap?.();
       setFeedback(`⚡ 搶答開始！（${sourceLabel}・共 ${questions.length} 題）誰先填對成語就得分！`, "success");
     } catch (err) {
@@ -290,6 +360,43 @@ export function mountCoopClozeRaceView(container, {
     } finally {
       isStarting = false;
     }
+  };
+
+  const confirmAndStartNewRound = (asNewRoom = false) => {
+    if (!canManage || isStarting) return;
+    let srcLabel = "全部分級成語";
+    if (selectedSource.startsWith("PACK:")) {
+      const pk = packList.find((p) => p.id === selectedSource.slice(5));
+      srcLabel = pk ? `共同題庫：${pk.title}` : "共同題庫";
+    } else if (selectedSource !== "ALL") {
+      srcLabel = IDIOM_LEVELS.find((l) => l.key === selectedSource)?.label || selectedSource;
+    }
+    const tierLabel = selectedSentenceTier === "all" ? "全部混合" : (SENTENCE_TIERS.find((t) => t.key === selectedSentenceTier)?.shortLabel || selectedSentenceTier);
+    openCoopStartConfirmModal({
+      gameTitle: asNewRoom ? "加開新一桌・克漏字搶答" : "情境克漏字搶答賽",
+      summaryItems: [
+        { label: "開局方式", value: asNewRoom ? "加開新桌（保留現有對戰）" : "於目前房間重開新局" },
+        { label: "出題題庫", value: srcLabel },
+        { label: "例句版本", value: tierLabel },
+        { label: "題數／字塊", value: `共 ${selectedCount} 題・${selectedTileCount} 個字塊` },
+        { label: "提示／逾時", value: `${selectedHintSeconds ? `${selectedHintSeconds}秒提示` : "無提示"}・${selectedTimeoutSeconds ? `${selectedTimeoutSeconds}秒自動解答` : "不限時"}` },
+        { label: "老師讓題延遲", value: selectedTeacherDelaySeconds ? `${selectedTeacherDelaySeconds} 秒` : "無延遲" },
+        { label: "玩家人數", value: selectedMaxPlayers > 0 ? `上限 ${selectedMaxPlayers} 人（每人專屬顏色）` : "不限人數" }
+      ],
+      onConfirm: () => {
+        saveCoopGamePrefs("clozerace", {
+          source: selectedSource,
+          sentenceTier: selectedSentenceTier,
+          count: selectedCount,
+          tileCount: selectedTileCount,
+          hintSeconds: selectedHintSeconds,
+          timeoutSeconds: selectedTimeoutSeconds,
+          teacherDelaySeconds: selectedTeacherDelaySeconds,
+          maxPlayers: selectedMaxPlayers
+        });
+        executeStartNewRound(asNewRoom);
+      }
+    });
   };
 
   const submitCurrentAnswer = async (curQ) => {
@@ -315,7 +422,7 @@ export function mountCoopClozeRaceView(container, {
 
     isSubmitting = true;
     try {
-      const res = await claimCoopClozeRaceQuestion(groupId, curQ.idx, curQ.idiom, db);
+      const res = await claimCoopClozeRaceQuestion(groupId, curQ.idx, curQ.idiom, db, activeRoomKey);
       if (res.claimed) {
         window.SoundFX?.playCorrect?.();
         speakZhTW(curQ.idiom, { zhuyin: curQ.zhuyin, idiom: curQ.idiom, silentIfMuted: true });
@@ -328,6 +435,9 @@ export function mountCoopClozeRaceView(container, {
         }
         slotPicks = [null, null, null, null];
         setFeedback(`⚡ 搶答成功！你答對第 ${curQ.idx + 1} 題「${curQ.idiom}」，獲得 +${COOP_PER_IDIOM_POINTS} 點！`, "success");
+      } else if (res.reason === "full") {
+        slotPicks = [null, null, null, null];
+        setFeedback("此局人數已達上限，請切換其他桌或等待老師加開新局！", "warn");
       } else if (res.reason === "already_answered") {
         slotPicks = [null, null, null, null];
         setFeedback(`手慢一步！第 ${curQ.idx + 1} 題剛被 ${res.winnerName || "隊友"} 搶先答對囉！`, "info");
@@ -373,7 +483,8 @@ export function mountCoopClozeRaceView(container, {
     const curQ = hasRoom ? (questions[qIdx] || null) : null;
     const isPlaying = hasRoom && room.status === "playing" && Boolean(curQ);
     const isFinished = hasRoom && room.status === "finished";
-    const onlineList = Object.values(room?.online || {}).filter((u) => u && Date.now() - Number(u.lastSeen || 0) < 90000);
+    const onlineList = getActiveOnlineList(room);
+    const capInfo = checkRoomCapacity(room, uid);
     const rankList = buildCoopContributorRank(answersMap);
     const rewardPts = COOP_RACE_REWARDS[questions.length] || Math.max(15, Math.round(questions.length * 1.5));
     const hasClaimedClear = Boolean(room?.rewardClaimed?.[uid]);
@@ -401,14 +512,15 @@ export function mountCoopClozeRaceView(container, {
         <div class="academy-card p-4 sm:p-5 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-black border ${
+              <span id="ccr-conn-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-black border ${
                 connState === "online"
                   ? "bg-emerald-50 text-jade border-emerald-300"
                   : "bg-rose-50 text-cinnabar border-rose-300"
               }">${connState === "online" ? "🟢 即時連線中" : "🔴 連線中斷"}</span>
-              <span class="text-xs font-black text-indigoInk">
+              <span id="ccr-online-text" class="text-xs font-black text-indigoInk">
                 在線戰友：${onlineList.length > 0 ? onlineList.map((u) => escapeHtml(u.name || u.uid)).join("、") : "目前僅你一人"}
               </span>
+              ${hasRoom && capInfo.maxPlayers > 0 ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black border ${capInfo.full ? "bg-rose-50 text-cinnabar border-rose-300" : "bg-sky-50 text-sky-900 border-sky-200"}">席位 ${capInfo.currentCount}/${capInfo.maxPlayers}</span>` : ""}
               ${hasRoom ? `<span class="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-black">${escapeHtml(room.sourceLabel || "全成語庫")}</span>` : ""}
             </div>
             ${canManage && isPlaying ? `
@@ -417,6 +529,29 @@ export function mountCoopClozeRaceView(container, {
               </button>
             ` : ""}
           </div>
+
+          ${roomList.length > 1 || (roomList.length === 1 && canManage) ? `
+            <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-stone-200/80">
+              <span class="text-[11px] font-black text-mutedText mr-1">房間列表：</span>
+              ${roomList.map((entry, idx) => {
+                const r = entry.room;
+                const isAct = entry.roomKey === activeRoomKey;
+                const cnt = getActiveOnlineList(r).length;
+                const maxP = Number(r.maxPlayers || 0);
+                const label = r.roomTitle || `第 ${idx + 1} 桌`;
+                const done = r.status === "finished";
+                return `
+                  <div class="inline-flex items-center rounded-xl border text-[11px] font-black overflow-hidden ${isAct ? "bg-indigoInk text-white border-indigoInk" : "bg-white text-indigoInk border-stone-300"}">
+                    <button type="button" data-ccr-switch-room="${escapeHtml(entry.roomKey)}" class="px-2.5 py-1 cursor-pointer hover:opacity-90 flex items-center gap-1">
+                      <span>${done ? "🏁" : "🟢"} ${escapeHtml(label)}</span>
+                      <span class="opacity-80">(${maxP > 0 ? `${cnt}/${maxP}` : `${cnt}人`})</span>
+                    </button>
+                    ${canManage && roomList.length > 1 ? `<button type="button" data-ccr-del-room="${escapeHtml(entry.roomKey)}" title="關閉並移除此桌" class="px-1.5 py-1 border-l ${isAct ? "border-white/25 hover:bg-white/15" : "border-stone-200 hover:bg-rose-50 hover:text-cinnabar"} cursor-pointer">×</button>` : ""}
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          ` : ""}
 
           ${canManage ? `
             <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-200/80">
@@ -478,11 +613,24 @@ export function mountCoopClozeRaceView(container, {
                   <option value="${o.v}" ${selectedTeacherDelaySeconds === o.v ? "selected" : ""}>${o.t}</option>
                 `).join("")}
               </select>
+              <select id="ccr-max-players-sel" class="px-2.5 py-1.5 rounded-xl border border-stone-300 bg-white text-xs font-bold text-indigoInk" title="設定此局玩家人數上限（每人專屬不同顏色）">
+                ${COOP_MAX_PLAYER_OPTIONS.map((n) => `
+                  <option value="${n}" ${selectedMaxPlayers === n ? "selected" : ""}>${n === 0 ? "人數：不限" : `上限：${n} 人`}</option>
+                `).join("")}
+              </select>
               <button type="button" id="ccr-start-btn" class="px-4 py-1.5 rounded-xl bg-cinnabar hover:bg-cinnabarHover text-white text-xs font-black btn-storybook cursor-pointer">
-                ⚡ ${hasRoom ? "重開搶答" : "開啟情境克漏字搶答"}
+                ⚡ ${hasRoom ? "重開目前這桌" : "開啟情境克漏字搶答"}
               </button>
+              ${hasRoom ? `
+                <button type="button" id="ccr-new-room-btn" class="px-3.5 py-1.5 rounded-xl bg-indigoInk hover:bg-indigoLight text-white text-xs font-black cursor-pointer">
+                  ＋ 加開新一桌
+                </button>
+              ` : ""}
             </div>
           ` : ""}
+
+          ${renderPortraitHintBannerHtml("目前為直式畫面，建議將裝置轉為橫式，搶答區與字塊顯示會更寬敞好按！")}
+          ${capInfo.full ? `<div class="px-3.5 py-2 rounded-xl border bg-rose-50 border-rose-300 text-cinnabar text-xs font-black text-center">⚠️ 此桌玩家已滿（${capInfo.currentCount}/${capInfo.maxPlayers} 人），你可以切換上方其他桌次遊玩！</div>` : ""}
 
           <div id="ccr-feedback" class="${feedbackMsg ? "" : "hidden"} px-3.5 py-2 rounded-xl border text-xs font-black text-center"></div>
         </div>
@@ -713,11 +861,34 @@ export function mountCoopClozeRaceView(container, {
     container.querySelector("#ccr-teacher-delay-sel")?.addEventListener("change", (e) => {
       selectedTeacherDelaySeconds = Number(e.target.value);
     });
-    container.querySelector("#ccr-start-btn")?.addEventListener("click", handleStartNewRound);
-    container.querySelector("#ccr-end-btn")?.addEventListener("click", () => endCoopClozeRaceRoom(groupId, db));
+    container.querySelector("#ccr-max-players-sel")?.addEventListener("change", (e) => {
+      selectedMaxPlayers = Number(e.target.value || 0);
+    });
+    container.querySelector("#ccr-start-btn")?.addEventListener("click", () => confirmAndStartNewRound(false));
+    container.querySelector("#ccr-new-room-btn")?.addEventListener("click", () => confirmAndStartNewRound(true));
+    container.querySelector("#ccr-end-btn")?.addEventListener("click", () => endCoopClozeRaceRoom(groupId, db, activeRoomKey));
+
+    container.querySelectorAll("[data-ccr-switch-room]").forEach((btn) => {
+      btn.onclick = () => {
+        const key = btn.getAttribute("data-ccr-switch-room");
+        if (key && key !== activeRoomKey) attachRoomSubscription(key);
+      };
+    });
+    container.querySelectorAll("[data-ccr-del-room]").forEach((btn) => {
+      btn.onclick = async (e) => {
+        e.stopPropagation();
+        const key = btn.getAttribute("data-ccr-del-room");
+        if (!key) return;
+        await deleteCoopRoom(groupId, key, db);
+        if (key === activeRoomKey) {
+          const fallback = roomList.find((x) => x.roomKey !== key)?.roomKey || "clozeRaceRoom";
+          attachRoomSubscription(fallback);
+        }
+      };
+    });
 
     container.querySelector("#ccr-claim-clear")?.addEventListener("click", async () => {
-      const res = await claimCoopClearReward(groupId, "clozeRaceRoom", rewardPts, db);
+      const res = await claimCoopClearReward(groupId, activeRoomKey, rewardPts, db);
       if (res.ok) {
         window.SoundFX?.playVictory?.();
         window.showToast?.(`🎁 已領取搶答完賽獎勵 +${res.points} 點！`, "success");
@@ -768,30 +939,27 @@ export function mountCoopClozeRaceView(container, {
 
   const timerInterval = setInterval(updateTimerAndAutoHint, 1000);
 
-  const unsubRoom = subscribeCoopGameRoom(
+  const unsubList = subscribeCoopRoomList(
     groupId,
+    "clozeRaceRooms",
     "clozeRaceRoom",
-    (nextRoom) => {
+    (list) => {
       if (destroyed) return;
-      const sig = buildRoomSig(nextRoom);
-      if (sig === lastRoomSig) return;
-      lastRoomSig = sig;
-      room = nextRoom;
-      render();
-    },
-    (st) => {
-      connState = st;
-      render();
+      const prevSig = roomList.map((e) => `${e.roomKey}:${e.room.status}:${getActiveOnlineList(e.room).length}`).join("|");
+      roomList = list || [];
+      const nextSig = roomList.map((e) => `${e.roomKey}:${e.room.status}:${getActiveOnlineList(e.room).length}`).join("|");
+      if (prevSig !== nextSig) render();
     },
     db
   );
 
-  const leavePresence = enterCoopGamePresence(groupId, "clozeRaceRoom", db);
+  attachRoomSubscription(activeRoomKey);
 
   return () => {
     destroyed = true;
     clearInterval(timerInterval);
-    unsubRoom?.();
-    leavePresence?.();
+    unsubList?.();
+    if (unsubActiveRoom) try { unsubActiveRoom(); } catch {}
+    if (leaveActivePresence) try { leaveActivePresence(); } catch {}
   };
 }

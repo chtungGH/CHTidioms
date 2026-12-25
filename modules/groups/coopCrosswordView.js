@@ -11,11 +11,20 @@ import { CROSSWORD_PRESETS, generateCrosswordPuzzle } from "../../assets/js/cros
 import {
   COOP_CW_REWARDS,
   COOP_PER_IDIOM_POINTS,
+  COOP_MAX_PLAYER_OPTIONS,
+  loadCoopGamePrefs,
+  saveCoopGamePrefs,
+  openCoopStartConfirmModal,
+  renderPortraitHintBannerHtml,
+  checkRoomCapacity,
+  getActiveOnlineList,
   subscribeCoopGameRoom,
+  subscribeCoopRoomList,
   enterCoopGamePresence,
   startNewCoopCrosswordRoom,
   claimCoopCrosswordWord,
   endCoopCrosswordRoom,
+  deleteCoopRoom,
   claimCoopClearReward,
   buildCoopContributorRank
 } from "../../assets/js/groupCoopGamesStore.js";
@@ -83,12 +92,23 @@ export function mountCoopCrosswordView(container, {
 } = {}) {
   if (!container || !groupId) return () => {};
 
+  const defaultPrefs = loadCoopGamePrefs("crossword", {
+    presetKey: "medium",
+    levelFilter: "ALL",
+    maxPlayers: 0
+  });
+
   let destroyed = false;
+  let activeRoomKey = "crosswordRoom";
+  let roomList = [];
   let room = null;
+  let unsubActiveRoom = null;
+  let leaveActivePresence = null;
   let lastRoomSig = "";
   let connState = "online";
-  let selectedPreset = "medium";
-  let selectedLevel = "ALL";
+  let selectedPreset = defaultPrefs.presetKey || "medium";
+  let selectedLevel = defaultPrefs.levelFilter || "ALL";
+  let selectedMaxPlayers = Number(defaultPrefs.maxPlayers || 0);
   let selectedWordId = null;
   let drafts = {}; // { [wordId]: string }
   let feedbackMsg = "";
@@ -98,18 +118,30 @@ export function mountCoopCrosswordView(container, {
 
   const buildRoomSig = (r) => {
     if (!r) return "null";
-    const onlineSig = Object.values(r.online || {})
-      .map((u) => `${u?.uid || ""}:${u?.name || ""}`)
-      .sort()
-      .join("|");
     return JSON.stringify({
       id: r.id || "",
       status: r.status || "",
       solved: r.solved || null,
       rewardClaimed: r.rewardClaimed || null,
-      lastEvent: r.lastEvent || null,
-      onlineSig
+      lastEvent: r.lastEvent || null
     });
+  };
+
+  const syncOnlineAndConnUI = () => {
+    const badge = container.querySelector("#ccw-conn-badge");
+    if (badge) {
+      badge.className = `px-2.5 py-0.5 rounded-full text-[11px] font-black border ${
+        connState === "online"
+          ? "bg-emerald-50 text-jade border-emerald-300"
+          : "bg-rose-50 text-cinnabar border-rose-300"
+      }`;
+      badge.textContent = connState === "online" ? "🟢 即時連線中" : "🔴 連線中斷";
+    }
+    const onlineEl = container.querySelector("#ccw-online-text");
+    if (onlineEl) {
+      const list = getActiveOnlineList(room);
+      onlineEl.textContent = `在線戰友：${list.length > 0 ? list.map((u) => u.name || u.uid).join("、") : "目前僅你一人"}`;
+    }
   };
 
   const setFeedback = (msg, tone = "info") => {
@@ -133,10 +165,43 @@ export function mountCoopCrosswordView(container, {
     el.textContent = msg;
   };
 
-  const handleStartNewRound = async () => {
+  const attachRoomSubscription = (nextRoomKey) => {
+    if (unsubActiveRoom) { try { unsubActiveRoom(); } catch {} unsubActiveRoom = null; }
+    if (leaveActivePresence) { try { leaveActivePresence(); } catch {} leaveActivePresence = null; }
+    activeRoomKey = nextRoomKey || "crosswordRoom";
+    lastRoomSig = "";
+    unsubActiveRoom = subscribeCoopGameRoom(
+      groupId,
+      activeRoomKey,
+      (nextRoom) => {
+        if (destroyed) return;
+        room = nextRoom;
+        const sig = buildRoomSig(nextRoom);
+        if (sig === lastRoomSig) {
+          syncOnlineAndConnUI();
+          return;
+        }
+        lastRoomSig = sig;
+        if (room?.lastEvent?.at && Number(room.lastEvent.at) > lastNotifiedEventAt) {
+          lastNotifiedEventAt = Number(room.lastEvent.at);
+          if (room.lastEvent.text) feedbackMsg = room.lastEvent.text;
+        }
+        render();
+      },
+      (st) => {
+        if (st === connState) return;
+        connState = st;
+        syncOnlineAndConnUI();
+      },
+      db
+    );
+    leaveActivePresence = enterCoopGamePresence(groupId, activeRoomKey, db);
+  };
+
+  const executeStartNewRound = async (asNewRoom = false) => {
     if (!canManage || isStarting) return;
     isStarting = true;
-    const btn = container.querySelector("#ccw-start-btn");
+    const btn = container.querySelector(asNewRoom ? "#ccw-new-room-btn" : "#ccw-start-btn");
     if (btn) {
       btn.disabled = true;
       btn.textContent = "生成交叉盤面中...";
@@ -156,10 +221,14 @@ export function mountCoopCrosswordView(container, {
       }
       drafts = {};
       selectedWordId = puzzle.placed[0]?.id || null;
-      await startNewCoopCrosswordRoom(groupId, puzzle, {
+      const created = await startNewCoopCrosswordRoom(groupId, puzzle, {
         presetKey: selectedPreset,
-        levelFilter: selectedLevel
+        levelFilter: selectedLevel,
+        maxPlayers: selectedMaxPlayers,
+        roomTitle: asNewRoom ? `第 ${roomList.length + 1} 桌` : (room?.roomTitle || "第 1 桌"),
+        roomKey: asNewRoom ? "NEW" : activeRoomKey
       }, db);
+      if (asNewRoom && created?.roomKey) attachRoomSubscription(created.roomKey);
       window.SoundFX?.playTap?.();
       setFeedback("✏️ 新一局合作縱橫填字已開局！選擇題目輸入成語，先答對者得分！", "success");
     } catch (err) {
@@ -167,6 +236,29 @@ export function mountCoopCrosswordView(container, {
     } finally {
       isStarting = false;
     }
+  };
+
+  const confirmAndStartNewRound = (asNewRoom = false) => {
+    if (!canManage || isStarting) return;
+    const presetMeta = CROSSWORD_PRESETS[selectedPreset]?.label || selectedPreset;
+    const lvLabel = selectedLevel === "ALL" ? "全部等級成語" : (IDIOM_LEVELS.find((l) => l.key === selectedLevel)?.label || selectedLevel);
+    openCoopStartConfirmModal({
+      gameTitle: asNewRoom ? "加開新一桌・縱橫填字" : "合作成語縱橫填字",
+      summaryItems: [
+        { label: "開局方式", value: asNewRoom ? "加開新桌（保留現有對戰）" : "於目前房間重開新局" },
+        { label: "盤面大小", value: presetMeta },
+        { label: "成語等級", value: lvLabel },
+        { label: "玩家人數", value: selectedMaxPlayers > 0 ? `上限 ${selectedMaxPlayers} 人（每人專屬顏色）` : "不限人數" }
+      ],
+      onConfirm: () => {
+        saveCoopGamePrefs("crossword", {
+          presetKey: selectedPreset,
+          levelFilter: selectedLevel,
+          maxPlayers: selectedMaxPlayers
+        });
+        executeStartNewRound(asNewRoom);
+      }
+    });
   };
 
   const handleSubmitClue = async (clue, inputVal) => {
@@ -182,7 +274,7 @@ export function mountCoopCrosswordView(container, {
       return;
     }
 
-    const res = await claimCoopCrosswordWord(groupId, clue, db);
+    const res = await claimCoopCrosswordWord(groupId, clue, db, activeRoomKey);
     if (res.claimed) {
       window.SoundFX?.playCorrect?.();
       const store = window.UserStore;
@@ -193,6 +285,8 @@ export function mountCoopCrosswordView(container, {
         window.forceSyncHeaderFromStore?.();
       }
       setFeedback(`🎉 搶答成功！你完成了「${clue.idiom}」，獲得 +${COOP_PER_IDIOM_POINTS} 點！`, "success");
+    } else if (res.reason === "full") {
+      setFeedback("此局人數已達上限，請切換其他桌或等待老師加開新局！", "warn");
     } else if (res.reason === "already_solved") {
       setFeedback(`手慢一步！「${clue.idiom}」剛被 ${res.winnerName || "隊友"} 完成了！`, "info");
     }
@@ -206,7 +300,8 @@ export function mountCoopCrosswordView(container, {
     const totalWords = words.length;
     const isPlaying = hasRoom && room.status === "playing";
     const isFinished = hasRoom && room.status === "finished";
-    const onlineList = Object.values(room?.online || {}).filter((u) => u && Date.now() - Number(u.lastSeen || 0) < 90000);
+    const onlineList = getActiveOnlineList(room);
+    const capInfo = checkRoomCapacity(room, uid);
     const rankList = buildCoopContributorRank(solvedMap);
     const rewardPts = COOP_CW_REWARDS[room?.presetKey || "medium"] || 30;
     const hasClaimedClear = Boolean(room?.rewardClaimed?.[uid]);
@@ -223,14 +318,15 @@ export function mountCoopCrosswordView(container, {
         <div class="academy-card p-4 sm:p-5 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-black border ${
+              <span id="ccw-conn-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-black border ${
                 connState === "online"
                   ? "bg-emerald-50 text-jade border-emerald-300"
                   : "bg-rose-50 text-cinnabar border-rose-300"
               }">${connState === "online" ? "🟢 即時連線中" : "🔴 連線中斷"}</span>
-              <span class="text-xs font-black text-indigoInk">
+              <span id="ccw-online-text" class="text-xs font-black text-indigoInk">
                 在線戰友：${onlineList.length > 0 ? onlineList.map((u) => escapeHtml(u.name || u.uid)).join("、") : "目前僅你一人"}
               </span>
+              ${hasRoom && capInfo.maxPlayers > 0 ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black border ${capInfo.full ? "bg-rose-50 text-cinnabar border-rose-300" : "bg-sky-50 text-sky-900 border-sky-200"}">席位 ${capInfo.currentCount}/${capInfo.maxPlayers}</span>` : ""}
             </div>
             ${canManage && isPlaying ? `
               <button type="button" id="ccw-end-btn" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-300 text-cinnabar text-xs font-black cursor-pointer">
@@ -238,6 +334,29 @@ export function mountCoopCrosswordView(container, {
               </button>
             ` : ""}
           </div>
+
+          ${roomList.length > 1 || (roomList.length === 1 && canManage) ? `
+            <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-stone-200/80">
+              <span class="text-[11px] font-black text-mutedText mr-1">房間列表：</span>
+              ${roomList.map((entry, idx) => {
+                const r = entry.room;
+                const isAct = entry.roomKey === activeRoomKey;
+                const cnt = getActiveOnlineList(r).length;
+                const maxP = Number(r.maxPlayers || 0);
+                const label = r.roomTitle || `第 ${idx + 1} 桌`;
+                const done = r.status === "finished";
+                return `
+                  <div class="inline-flex items-center rounded-xl border text-[11px] font-black overflow-hidden ${isAct ? "bg-indigoInk text-white border-indigoInk" : "bg-white text-indigoInk border-stone-300"}">
+                    <button type="button" data-ccw-switch-room="${escapeHtml(entry.roomKey)}" class="px-2.5 py-1 cursor-pointer hover:opacity-90 flex items-center gap-1">
+                      <span>${done ? "🏁" : "🟢"} ${escapeHtml(label)}</span>
+                      <span class="opacity-80">(${maxP > 0 ? `${cnt}/${maxP}` : `${cnt}人`})</span>
+                    </button>
+                    ${canManage && roomList.length > 1 ? `<button type="button" data-ccw-del-room="${escapeHtml(entry.roomKey)}" title="關閉並移除此桌" class="px-1.5 py-1 border-l ${isAct ? "border-white/25 hover:bg-white/15" : "border-stone-200 hover:bg-rose-50 hover:text-cinnabar"} cursor-pointer">×</button>` : ""}
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          ` : ""}
 
           ${canManage ? `
             <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-200/80">
@@ -252,11 +371,24 @@ export function mountCoopCrosswordView(container, {
                   <option value="${lv.key}" ${selectedLevel === lv.key ? "selected" : ""}>${escapeHtml(lv.label)}成語</option>
                 `).join("")}
               </select>
+              <select id="ccw-max-players-sel" class="px-3 py-1.5 rounded-xl border border-stone-300 bg-white text-xs font-bold text-indigoInk" title="設定此局玩家人數上限（每人專屬不同顏色）">
+                ${COOP_MAX_PLAYER_OPTIONS.map((n) => `
+                  <option value="${n}" ${selectedMaxPlayers === n ? "selected" : ""}>${n === 0 ? "人數：不限" : `上限：${n} 人`}</option>
+                `).join("")}
+              </select>
               <button type="button" id="ccw-start-btn" class="px-4 py-1.5 rounded-xl bg-cinnabar hover:bg-cinnabarHover text-white text-xs font-black btn-storybook cursor-pointer">
-                🎮 ${hasRoom ? "重開新一局" : "開啟縱橫填字對戰"}
+                🎮 ${hasRoom ? "重開目前這桌" : "開啟縱橫填字對戰"}
               </button>
+              ${hasRoom ? `
+                <button type="button" id="ccw-new-room-btn" class="px-3.5 py-1.5 rounded-xl bg-indigoInk hover:bg-indigoLight text-white text-xs font-black cursor-pointer">
+                  ＋ 加開新一桌
+                </button>
+              ` : ""}
             </div>
           ` : ""}
+
+          ${renderPortraitHintBannerHtml("目前為直式畫面，建議將裝置轉為橫式，填字棋盤與線索清單並排會更清楚好操作！")}
+          ${capInfo.full ? `<div class="px-3.5 py-2 rounded-xl border bg-rose-50 border-rose-300 text-cinnabar text-xs font-black text-center">⚠️ 此桌玩家已滿（${capInfo.currentCount}/${capInfo.maxPlayers} 人），你可以切換上方其他桌次遊玩！</div>` : ""}
 
           <div id="ccw-feedback" class="${feedbackMsg ? "" : "hidden"} px-3.5 py-2 rounded-xl border text-xs font-black text-center"></div>
         </div>
@@ -420,11 +552,34 @@ export function mountCoopCrosswordView(container, {
     container.querySelector("#ccw-level-sel")?.addEventListener("change", (e) => {
       selectedLevel = e.target.value;
     });
-    container.querySelector("#ccw-start-btn")?.addEventListener("click", handleStartNewRound);
-    container.querySelector("#ccw-end-btn")?.addEventListener("click", () => endCoopCrosswordRoom(groupId, db));
+    container.querySelector("#ccw-max-players-sel")?.addEventListener("change", (e) => {
+      selectedMaxPlayers = Number(e.target.value || 0);
+    });
+    container.querySelector("#ccw-start-btn")?.addEventListener("click", () => confirmAndStartNewRound(false));
+    container.querySelector("#ccw-new-room-btn")?.addEventListener("click", () => confirmAndStartNewRound(true));
+    container.querySelector("#ccw-end-btn")?.addEventListener("click", () => endCoopCrosswordRoom(groupId, db, activeRoomKey));
+
+    container.querySelectorAll("[data-ccw-switch-room]").forEach((btn) => {
+      btn.onclick = () => {
+        const key = btn.getAttribute("data-ccw-switch-room");
+        if (key && key !== activeRoomKey) attachRoomSubscription(key);
+      };
+    });
+    container.querySelectorAll("[data-ccw-del-room]").forEach((btn) => {
+      btn.onclick = async (e) => {
+        e.stopPropagation();
+        const key = btn.getAttribute("data-ccw-del-room");
+        if (!key) return;
+        await deleteCoopRoom(groupId, key, db);
+        if (key === activeRoomKey) {
+          const fallback = roomList.find((x) => x.roomKey !== key)?.roomKey || "crosswordRoom";
+          attachRoomSubscription(fallback);
+        }
+      };
+    });
 
     container.querySelector("#ccw-claim-clear")?.addEventListener("click", async () => {
-      const res = await claimCoopClearReward(groupId, "crosswordRoom", rewardPts, db);
+      const res = await claimCoopClearReward(groupId, activeRoomKey, rewardPts, db);
       if (res.ok) {
         window.SoundFX?.playVictory?.();
         window.showToast?.(`🎁 已領取縱橫填字通關獎勵 +${res.points} 點！`, "success");
@@ -468,33 +623,26 @@ export function mountCoopCrosswordView(container, {
     });
   };
 
-  const unsubRoom = subscribeCoopGameRoom(
+  const unsubList = subscribeCoopRoomList(
     groupId,
+    "crosswordRooms",
     "crosswordRoom",
-    (nextRoom) => {
+    (list) => {
       if (destroyed) return;
-      const sig = buildRoomSig(nextRoom);
-      if (sig === lastRoomSig) return;
-      lastRoomSig = sig;
-      room = nextRoom;
-      if (room?.lastEvent?.at && Number(room.lastEvent.at) > lastNotifiedEventAt) {
-        lastNotifiedEventAt = Number(room.lastEvent.at);
-        if (room.lastEvent.text) feedbackMsg = room.lastEvent.text;
-      }
-      render();
-    },
-    (st) => {
-      connState = st;
-      render();
+      const prevSig = roomList.map((e) => `${e.roomKey}:${e.room.status}:${getActiveOnlineList(e.room).length}`).join("|");
+      roomList = list || [];
+      const nextSig = roomList.map((e) => `${e.roomKey}:${e.room.status}:${getActiveOnlineList(e.room).length}`).join("|");
+      if (prevSig !== nextSig) render();
     },
     db
   );
 
-  const leavePresence = enterCoopGamePresence(groupId, "crosswordRoom", db);
+  attachRoomSubscription(activeRoomKey);
 
   return () => {
     destroyed = true;
-    unsubRoom?.();
-    leavePresence?.();
+    unsubList?.();
+    if (unsubActiveRoom) try { unsubActiveRoom(); } catch {}
+    if (leaveActivePresence) try { leaveActivePresence(); } catch {}
   };
 }

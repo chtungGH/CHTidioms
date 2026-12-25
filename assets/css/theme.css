@@ -815,3 +815,14 @@ html[data-font-scale="large"] #app-view .fc-card-wrap {
   height: auto;
   min-height: 17.5rem;
 }
+
+/* 共學遊戲直式提示：僅在直式且非寬螢幕桌機時顯示 */
+.portrait-only-hint {
+  display: none;
+}
+
+@media (orientation: portrait) and (max-width: 1024px) {
+  .portrait-only-hint {
+    display: flex;
+  }
+}
