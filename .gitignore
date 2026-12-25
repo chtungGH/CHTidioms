@@ -10,9 +10,6 @@ gas/
 firebase.rules.json
 docs-private/
 
-# 未使用之實驗樣式
-assets/css/skins.css
-
 # 系統雜檔
 .DS_Store
 Thumbs.db

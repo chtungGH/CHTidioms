@@ -1,0 +1,415 @@
+/* assets/css/skins.css
+ * 成語文豪學院 — 邏輯與外觀分離之「純 CSS 外掛皮膚系統」
+ * - html[data-skin="classic"]（預設原版）：不套用任何覆寫，100% 保留原樣
+ * - html[data-skin="editorial"]：文創書院精裝風（東方低飽和色票＋宣紙紙感＋去氣泡瘦身＋印章徽章）
+ * - html[data-skin="minimal"]  ：日系極簡筆記風（極致留白＋細線分隔＋莫蘭迪頂邊色條＋護眼專注）
+ * - html[data-skin="playful"]  ：立體闖關互動風（奶油暖底＋微立體厚底按壓按鈕＋清晰童趣層次）
+ */
+
+/* ==========================================================================
+   SKIN 1: 文創書院精裝風（editorial）
+   ========================================================================== */
+html[data-skin="editorial"] {
+  --bg-paper: #F5F1E8;
+  --bg-paper-dark: #EBE4D6;
+  --bg-dot: #DDD4C3;
+  --surface-card: #FCFBF8;
+  --border-subtle: #DED5C5;
+  --ink-primary: #1F354D;
+  --ink-primary-light: #2D4A68;
+  --accent-cinnabar: #A93F2E;
+  --accent-cinnabar-hover: #8C3123;
+  --accent-gilded: #B57D27;
+  --accent-jade: #3A6B52;
+  --text-main: #24211E;
+  --text-muted: #675F56;
+}
+
+html[data-skin="editorial"] body {
+  background-color: #F5F1E8;
+  background-image:
+    radial-gradient(rgba(130, 112, 86, 0.08) 0.7px, transparent 0.7px),
+    linear-gradient(180deg, rgba(255, 252, 245, 0.55) 0%, rgba(238, 230, 214, 0.35) 100%);
+  background-size: 26px 26px, 100% 100%;
+  background-attachment: fixed;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  html[data-skin="editorial"] body {
+    background-attachment: scroll;
+  }
+}
+
+/* 頁首與導覽：去除浮誇白底與過重陰影，改為宣紙墨線 */
+html[data-skin="editorial"] header {
+  background: rgba(250, 247, 240, 0.94) !important;
+  border-bottom: 1px solid #D8CEBC !important;
+  box-shadow: 0 2px 10px rgba(31, 53, 77, 0.04) !important;
+}
+
+/* 頁首 4 顆花花綠綠狀態氣泡 → 瘦身為沉穩宣紙資訊條 */
+html[data-skin="editorial"] header .flex.items-center.flex-wrap > div {
+  background: transparent !important;
+  border-color: transparent !important;
+  border-right: 1px solid #DDD3C2 !important;
+  border-radius: 0 !important;
+  padding-top: 0.25rem !important;
+  padding-bottom: 0.25rem !important;
+  padding-right: 0.75rem !important;
+  padding-left: 0.35rem !important;
+  color: #3D3730 !important;
+}
+
+html[data-skin="editorial"] header #header-mode-pill {
+  background: #F0E6D2 !important;
+  color: #7A541C !important;
+  border-color: #D7C29C !important;
+  border-radius: 4px !important;
+}
+
+html[data-skin="editorial"] header #top-font-btn,
+html[data-skin="editorial"] header #top-mute-btn,
+html[data-skin="editorial"] header #top-skin-select {
+  background: #F4EFE4 !important;
+  border-color: #D4C8B4 !important;
+  color: #2A3F54 !important;
+  border-radius: 6px !important;
+}
+
+html[data-skin="editorial"] header #top-auth-action-btn {
+  background: #A93F2E !important;
+  border-radius: 6px !important;
+  box-shadow: none !important;
+}
+html[data-skin="editorial"] header #top-auth-action-btn:hover {
+  background: #8C3123 !important;
+}
+
+/* 桌機主導覽：書籤底線風格取代圓胖膠囊 */
+html[data-skin="editorial"] #desktop-nav-menu {
+  border-top-color: #E6DEC8 !important;
+  gap: 0.25rem;
+}
+html[data-skin="editorial"] .desktop-nav-btn {
+  border-radius: 6px !important;
+  font-family: "Noto Serif TC", "Noto Sans TC", serif;
+  letter-spacing: 0.04em;
+}
+html[data-skin="editorial"] .desktop-nav-btn.bg-indigoInk {
+  background: #1F354D !important;
+  color: #FAF6EE !important;
+  box-shadow: inset 0 -2px 0 #C59648 !important;
+}
+
+/* 卡片：細緻出版品紙卡，微斂圓角與宣紙墨框 */
+html[data-skin="editorial"] .academy-card {
+  background: #FCFBF8;
+  border: 1px solid #DDD3C2;
+  border-radius: 0.65rem;
+  box-shadow: 0 2px 8px rgba(45, 38, 28, 0.045);
+}
+
+html[data-skin="editorial"] .academy-card-hover:hover {
+  transform: translateY(-2px);
+  border-color: #BFB199;
+  box-shadow: 0 10px 22px -8px rgba(31, 53, 77, 0.12);
+}
+
+/* 釋放頂部標題白盒子：直接優雅印在宣紙背景上 */
+html[data-skin="editorial"] #app-view > div > .academy-card:first-child:has(h1) {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1.5px solid #D5C9B5 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 0.5rem 0.25rem 1rem 0.25rem !important;
+}
+
+/* 測驗大廳 6 張卡片：保留紅橙黃綠藍紫順序，換成「東方低飽和傳統色」＋克制淡底按鈕（hover 填實） */
+html[data-skin="editorial"] #lobby-slots-grid > .academy-card {
+  border-top-width: 3px;
+  border-radius: 0.6rem;
+}
+html[data-skin="editorial"] #lobby-slots-grid > .academy-card:nth-child(1) { border-top-color: #B4483A; }
+html[data-skin="editorial"] #lobby-slots-grid > .academy-card:nth-child(2) { border-top-color: #BE6B35; }
+html[data-skin="editorial"] #lobby-slots-grid > .academy-card:nth-child(3) { border-top-color: #BC8E32; }
+html[data-skin="editorial"] #lobby-slots-grid > .academy-card:nth-child(4) { border-top-color: #3E7759; }
+html[data-skin="editorial"] #lobby-slots-grid > .academy-card:nth-child(5) { border-top-color: #31597C; }
+html[data-skin="editorial"] #lobby-slots-grid > .academy-card:nth-child(6) { border-top-color: #6B4D7A; }
+
+/* 東方色系圖示塊與印章風小標籤 */
+html[data-skin="editorial"] #lobby-slots-grid .rounded-full {
+  border-radius: 4px !important;
+  letter-spacing: 0.03em;
+}
+html[data-skin="editorial"] #lobby-slots-grid .lobby-enter-btn {
+  border-radius: 0.45rem !important;
+  border: 1.5px solid currentColor !important;
+  box-shadow: none !important;
+}
+html[data-skin="editorial"] #lobby-slots-grid > .academy-card:nth-child(1) .lobby-enter-btn {
+  background: #FAF0EE !important; color: #9E3B2E !important; border-color: #D9A79F !important;
+}
+html[data-skin="editorial"] #lobby-slots-grid > .academy-card:nth-child(1) .lobby-enter-btn:hover {
+  background: #B4483A !important; color: #FFFFFF !important; border-color: #B4483A !important;
+}
+html[data-skin="editorial"] #lobby-slots-grid > .academy-card:nth-child(2) .lobby-enter-btn {
+  background: #FBF3EC !important; color: #9E5424 !important; border-color: #DEB79A !important;
+}
+html[data-skin="editorial"] #lobby-slots-grid > .academy-card:nth-child(2) .lobby-enter-btn:hover {
+  background: #BE6B35 !important; color: #FFFFFF !important; border-color: #BE6B35 !important;
+}
+html[data-skin="editorial"] #lobby-slots-grid > .academy-card:nth-child(3) .lobby-enter-btn {
+  background: #FBF6E9 !important; color: #8F691D !important; border-color: #DEC896 !important;
+}
+html[data-skin="editorial"] #lobby-slots-grid > .academy-card:nth-child(3) .lobby-enter-btn:hover {
+  background: #BC8E32 !important; color: #FFFFFF !important; border-color: #BC8E32 !important;
+}
+html[data-skin="editorial"] #lobby-slots-grid > .academy-card:nth-child(4) .lobby-enter-btn {
+  background: #EEF6F1 !important; color: #2D6045 !important; border-color: #A6CBB6 !important;
+}
+html[data-skin="editorial"] #lobby-slots-grid > .academy-card:nth-child(4) .lobby-enter-btn:hover {
+  background: #3E7759 !important; color: #FFFFFF !important; border-color: #3E7759 !important;
+}
+html[data-skin="editorial"] #lobby-slots-grid > .academy-card:nth-child(5) .lobby-enter-btn {
+  background: #EEF3F8 !important; color: #264867 !important; border-color: #A6BFCF !important;
+}
+html[data-skin="editorial"] #lobby-slots-grid > .academy-card:nth-child(5) .lobby-enter-btn:hover {
+  background: #31597C !important; color: #FFFFFF !important; border-color: #31597C !important;
+}
+html[data-skin="editorial"] #lobby-slots-grid > .academy-card:nth-child(6) .lobby-enter-btn {
+  background: #F5F0F7 !important; color: #583B66 !important; border-color: #C7B3D1 !important;
+}
+html[data-skin="editorial"] #lobby-slots-grid > .academy-card:nth-child(6) .lobby-enter-btn:hover {
+  background: #6B4D7A !important; color: #FFFFFF !important; border-color: #6B4D7A !important;
+}
+
+/* 下拉選單與頁尾書院風統一 */
+html[data-skin="editorial"] #app-view select {
+  background-color: #F8F4EC !important;
+  border-color: #D2C7B4 !important;
+  border-radius: 0.45rem !important;
+}
+html[data-skin="editorial"] footer {
+  background: #EFE9DC !important;
+  border-top: 1px solid #D6CBB8 !important;
+}
+
+/* ==========================================================================
+   SKIN 2: 日系極簡筆記風（minimal）
+   ========================================================================== */
+html[data-skin="minimal"] {
+  --bg-paper: #F8F8F6;
+  --bg-paper-dark: #F0EFEA;
+  --bg-dot: transparent;
+  --surface-card: #FFFFFF;
+  --border-subtle: #E6E4DD;
+  --ink-primary: #1F2937;
+  --ink-primary-light: #374151;
+  --accent-cinnabar: #B84A39;
+  --accent-cinnabar-hover: #99392A;
+  --accent-gilded: #9A742B;
+  --accent-jade: #2F6F55;
+  --text-main: #18181B;
+  --text-muted: #71717A;
+}
+
+html[data-skin="minimal"] body {
+  background-color: #F8F8F6;
+  background-image: none;
+}
+
+html[data-skin="minimal"] header {
+  background: rgba(255, 255, 255, 0.96) !important;
+  border-bottom: 1px solid #E7E5E0 !important;
+  box-shadow: none !important;
+}
+
+/* 極簡頂部：完全去掉彩色氣泡，改為純粹單色數據文字 */
+html[data-skin="minimal"] header .flex.items-center.flex-wrap > div {
+  background: transparent !important;
+  border: none !important;
+  color: #52525B !important;
+  padding-left: 0.35rem !important;
+  padding-right: 0.45rem !important;
+}
+html[data-skin="minimal"] header #header-mode-pill {
+  background: #F4F4F5 !important;
+  color: #52525B !important;
+  border-color: #E4E4E7 !important;
+  border-radius: 999px !important;
+}
+html[data-skin="minimal"] header #top-font-btn,
+html[data-skin="minimal"] header #top-mute-btn,
+html[data-skin="minimal"] header #top-skin-select {
+  background: #FFFFFF !important;
+  border-color: #E4E4E7 !important;
+  color: #27272A !important;
+  border-radius: 0.5rem !important;
+}
+html[data-skin="minimal"] header #top-auth-action-btn {
+  background: #18181B !important;
+  color: #FFFFFF !important;
+  border-radius: 0.5rem !important;
+  box-shadow: none !important;
+}
+html[data-skin="minimal"] header #top-auth-action-btn:hover {
+  background: #3F3F46 !important;
+}
+
+html[data-skin="minimal"] .desktop-nav-btn {
+  border-radius: 0.5rem !important;
+}
+html[data-skin="minimal"] .desktop-nav-btn.bg-indigoInk {
+  background: #18181B !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+/* 極簡卡片：零投影、乾淨 1px 細線 */
+html[data-skin="minimal"] .academy-card {
+  background: #FFFFFF;
+  border: 1px solid #E6E4DD;
+  border-radius: 0.75rem;
+  box-shadow: none;
+}
+html[data-skin="minimal"] .academy-card-hover:hover {
+  transform: translateY(-1px);
+  border-color: #A1A1AA;
+  box-shadow: 0 6px 18px -8px rgba(0, 0, 0, 0.08);
+}
+
+/* 釋放頁面主標題白框 */
+html[data-skin="minimal"] #app-view > div > .academy-card:first-child:has(h1) {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid #E4E4E7 !important;
+  border-radius: 0 !important;
+  padding: 0.25rem 0 1rem 0 !important;
+}
+
+/* 測驗大廳 6 張卡片：超克制左側細色條（保留莫蘭迪紅橙黃綠藍紫）＋乾淨單色按鍵 */
+html[data-skin="minimal"] #lobby-slots-grid > .academy-card {
+  border-left-width: 4px;
+}
+html[data-skin="minimal"] #lobby-slots-grid > .academy-card:nth-child(1) { border-left-color: #C96A63; }
+html[data-skin="minimal"] #lobby-slots-grid > .academy-card:nth-child(2) { border-left-color: #D48A55; }
+html[data-skin="minimal"] #lobby-slots-grid > .academy-card:nth-child(3) { border-left-color: #D1AE4E; }
+html[data-skin="minimal"] #lobby-slots-grid > .academy-card:nth-child(4) { border-left-color: #5E9C7D; }
+html[data-skin="minimal"] #lobby-slots-grid > .academy-card:nth-child(5) { border-left-color: #5B84B1; }
+html[data-skin="minimal"] #lobby-slots-grid > .academy-card:nth-child(6) { border-left-color: #8B72A6; }
+
+html[data-skin="minimal"] #lobby-slots-grid .lobby-enter-btn {
+  background: #F4F4F5 !important;
+  color: #18181B !important;
+  border: 1px solid #E4E4E7 !important;
+  border-radius: 0.5rem !important;
+  box-shadow: none !important;
+}
+html[data-skin="minimal"] #lobby-slots-grid .lobby-enter-btn:hover {
+  background: #18181B !important;
+  color: #FFFFFF !important;
+  border-color: #18181B !important;
+}
+
+html[data-skin="minimal"] #app-view select {
+  background-color: #FAFAFA !important;
+  border-color: #D4D4D8 !important;
+  border-radius: 0.5rem !important;
+}
+
+html[data-skin="minimal"] footer {
+  background: #FFFFFF !important;
+  border-top: 1px solid #E7E5E0 !important;
+}
+
+/* ==========================================================================
+   SKIN 3: 立體闖關互動風（playful）
+   ========================================================================== */
+html[data-skin="playful"] {
+  --bg-paper: #FFFBF2;
+  --bg-paper-dark: #FFF3DC;
+  --bg-dot: #F2E2C4;
+  --surface-card: #FFFFFF;
+  --border-subtle: #EBDAC0;
+  --ink-primary: #1E3A5F;
+  --ink-primary-light: #2E5485;
+  --accent-cinnabar: #E0523C;
+  --accent-cinnabar-hover: #C8402B;
+  --accent-gilded: #EA9818;
+  --accent-jade: #1E9E66;
+  --text-main: #23272F;
+  --text-muted: #64605A;
+}
+
+html[data-skin="playful"] body {
+  background-color: #FFFBF2;
+  background-image: radial-gradient(#EFDEC0 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+html[data-skin="playful"] header {
+  background: #FFFFFF !important;
+  border-bottom: 2px solid #EFE1C8 !important;
+  box-shadow: 0 3px 0 rgba(235, 218, 192, 0.65) !important;
+}
+
+html[data-skin="playful"] .academy-card {
+  background: #FFFFFF;
+  border: 2px solid #EBDAC0;
+  border-radius: 1.25rem;
+  box-shadow: 0 4px 0 #E8D5B7;
+}
+
+html[data-skin="playful"] .academy-card-hover:hover {
+  transform: translateY(-3px);
+  border-color: #D7BA8E;
+  box-shadow: 0 7px 0 #DFC6A1;
+}
+
+/* 立體厚底按壓按鈕手感（Duolingo / 互動學習闖關感） */
+html[data-skin="playful"] .lobby-enter-btn,
+html[data-skin="playful"] #m-start-btn,
+html[data-skin="playful"] #c-start-btn,
+html[data-skin="playful"] #sa-start-btn,
+html[data-skin="playful"] #r-start-btn,
+html[data-skin="playful"] #g-start-typo,
+html[data-skin="playful"] #g-start-grid9,
+html[data-skin="playful"] #g-start-grid12,
+html[data-skin="playful"] #g-start-grid16,
+html[data-skin="playful"] #g-start-cw-easy,
+html[data-skin="playful"] #g-start-cw-medium,
+html[data-skin="playful"] #g-start-cw-hard,
+html[data-skin="playful"] #home-checkin-btn,
+html[data-skin="playful"] #top-auth-action-btn {
+  border-bottom: 4px solid rgba(0, 0, 0, 0.22) !important;
+  transition: transform 0.1s ease, border-bottom-width 0.1s ease, filter 0.15s ease !important;
+}
+
+html[data-skin="playful"] .lobby-enter-btn:active,
+html[data-skin="playful"] #m-start-btn:active,
+html[data-skin="playful"] #c-start-btn:active,
+html[data-skin="playful"] #sa-start-btn:active,
+html[data-skin="playful"] #r-start-btn:active,
+html[data-skin="playful"] #g-start-typo:active,
+html[data-skin="playful"] #home-checkin-btn:active,
+html[data-skin="playful"] #top-auth-action-btn:active {
+  transform: translateY(2px) !important;
+  border-bottom-width: 2px !important;
+}
+
+html[data-skin="playful"] .desktop-nav-btn.bg-indigoInk {
+  border-bottom: 3px solid #10243D !important;
+}
+
+html[data-skin="playful"] #app-view select {
+  border-width: 2px !important;
+  border-color: #E2CFAF !important;
+  background-color: #FFFDF8 !important;
+  border-radius: 0.9rem !important;
+}
+
+html[data-skin="playful"] footer {
+  background: #FFF6E4 !important;
+  border-top: 2px solid #EBDAC0 !important;
+}
