@@ -518,7 +518,7 @@ export async function startNewCoopCrosswordRoom(groupId, puzzle, {
   for (let r = 0; r < size; r++) {
     for (let c = 0; c < size; c++) {
       const cell = grid[r]?.[c];
-      if (cell && cell.given) {
+      if (cell && (cell.given || !cell.isBlank)) {
         givenKeys.push(`${r},${c}`);
       }
     }

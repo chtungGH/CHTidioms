@@ -212,12 +212,21 @@ export function mountCoopCrosswordView(container, {
         const filtered = pool.filter((i) => i.Level === selectedLevel);
         if (filtered.length >= 12) pool = filtered;
       }
-      const sample = [...pool].sort(() => Math.random() - 0.5).slice(0, 50);
-      const detailed = db ? await fetchIdiomDetailsOnDemand(db, sample) : sample;
-      const puzzle = generateCrosswordPuzzle(detailed, selectedPreset);
+      // 直接用完整篩選題庫排盤（才能穩定排出 8~10 則高密度交叉盤面），排完再按需載入詳情
+      let puzzle = generateCrosswordPuzzle(pool, selectedPreset);
+      if (!puzzle && selectedLevel !== "ALL") {
+        const allFour = (idiomBank || []).filter((i) => [...String(i?.Cidioms || "").trim()].length === 4);
+        puzzle = generateCrosswordPuzzle(allFour, selectedPreset);
+      }
       if (!puzzle?.placed || puzzle.placed.length < 3) {
         window.showToast?.("可用交叉成語不足，請稍後再試！", "warn");
         return;
+      }
+      if (db) {
+        const enriched = await fetchIdiomDetailsOnDemand(db, puzzle.placed.map((p) => p.item));
+        puzzle.placed.forEach((p, idx) => {
+          if (enriched[idx]) p.item = enriched[idx];
+        });
       }
       drafts = {};
       selectedWordId = puzzle.placed[0]?.id || null;
