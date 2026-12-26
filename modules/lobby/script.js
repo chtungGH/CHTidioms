@@ -20,7 +20,7 @@ const LOBBY_SLOTS = [
     badgeClass: "bg-[#B84C59]/10 text-[#9B3643] border border-[#B84C59]/25",
     icon: "fa-clone",
     iconBg: "bg-[#B84C59]/12 text-[#9B3643]",
-    title: "成語翻轉學習卡",
+    title: "翻轉學習卡",
     desc: "支援官方注音，四級解釋、三級例句，淺白到專業版本即時切換。",
     statKey: "flashcard",
     statUnit: "次",
@@ -35,7 +35,7 @@ const LOBBY_SLOTS = [
     badgeClass: "bg-[#C8533B]/10 text-[#A43D28] border border-[#C8533B]/25",
     icon: "fa-spell-check",
     iconBg: "bg-[#C8533B]/12 text-[#A43D28]",
-    title: "核心釋義選擇",
+    title: "釋義選擇題",
     desc: "支援「成語／解釋」雙向出題，提供四級解釋，測驗中即時切換。",
     statKey: "meaning",
     statUnit: "題",
@@ -50,8 +50,8 @@ const LOBBY_SLOTS = [
     badgeClass: "bg-[#D9922B]/12 text-[#9E6512] border border-[#D9922B]/30",
     icon: "fa-pen-to-square",
     iconBg: "bg-[#D9922B]/15 text-[#9E6512]",
-    title: "情境例句克漏字",
-    desc: "「幼兒園／低年級／中高年級／教育部」分級例句，提示字及輸入方式可即時切換。",
+    title: "情境例句題",
+    desc: "分級例句，可切換輸入方式",
     statKey: "cloze",
     statUnit: "題",
     wrongPool: POOL_CLOZE,
@@ -67,7 +67,7 @@ const LOBBY_SLOTS = [
     icon: "fa-book-open-reader",
     iconBg: "bg-[#3F7E5C]/12 text-[#2E6346]",
     title: "成語閱讀測驗",
-    desc: "將成語融入連貫情境短文進行克漏字選填與詳解，強化上下文理解與會考閱讀素養。",
+    desc: "將成語融入情境短文，強化上下文理解與閱讀素養。",
     statKey: "reading",
     statUnit: "篇",
     usePracticeCount: true,
@@ -81,7 +81,7 @@ const LOBBY_SLOTS = [
     badgeClass: "bg-[#36618A]/12 text-[#264A6D] border border-[#36618A]/25",
     icon: "fa-scale-balanced",
     iconBg: "bg-[#36618A]/12 text-[#264A6D]",
-    title: "近義／反義成語辨析",
+    title: "近義反義辨析",
     desc: "結合近反義詞高鑑別陷阱與同級干擾選項，精準釐清容易混淆的成語用法。",
     statKey: "synant",
     statUnit: "題",
@@ -96,7 +96,7 @@ const LOBBY_SLOTS = [
     badgeClass: "bg-[#745485]/12 text-[#5B3D6B] border border-[#745485]/25",
     icon: "fa-tags",
     iconBg: "bg-[#745485]/12 text-[#5B3D6B]",
-    title: "類型成語複習",
+    title: "類型成語歸納",
     desc: "自訂主題及教育部主題分門別類，可瀏覽及進行分類快測。",
     statKey: "category",
     statUnit: "題",
@@ -122,13 +122,13 @@ export default {
           <div class="relative z-10 h-full flex flex-col justify-center p-6 sm:px-9 sm:py-7 max-w-2xl">
             <div class="flex items-center gap-2 mb-2.5">
               <span class="seal-stamp text-xs px-2.5 py-0.5">六大核心單元</span>
-              <span class="ui-caption font-bold text-mutedText">全系統題庫 ＆ 自訂個人題庫獨立計算熟練度</span>
             </div>
             <h1 class="font-serif text-2xl sm:text-3xl font-black text-indigoInk leading-snug tracking-wide">
               成語學習與測驗大廳
             </h1>
             <p class="ui-desc text-mutedText mt-2 max-w-lg leading-relaxed">
-              從翻轉圖鑑暖身、核心釋義、分級克漏字到情境閱讀與近反義辨析，挑選今天想挑戰的單元即可開練！
+              互動圖鑑暖身，核心釋義、情境例句應用<br>
+              閱讀測驗、近義反義、類型複習鞏固記憶
             </p>
           </div>
         </section>
@@ -229,7 +229,7 @@ export default {
         const el = container.querySelector(`#lobby-wrong-${slot.target}`);
         if (!el) return;
         const cnt = slot.wrongPool === POOL_CLOZE ? clozeCnt : recCnt;
-        el.textContent = slot.wrongPool === POOL_CLOZE ? `填空錯題 ${cnt}` : `認讀錯題 ${cnt}`;
+        el.textContent = `錯題 ${cnt}`;
         el.classList.toggle("hidden", cnt === 0);
       });
     }

@@ -460,7 +460,7 @@ export default {
                 <i class="fa-solid fa-sliders text-gilded"></i> 預設解釋來源與個人偏好設定
               </h2>
               <p id="p-prefs-summary" class="ui-desc text-mutedText mt-0.5">
-                解釋來源、例句分級、互動音效風格與全站字體大小（測驗中仍可機動切換）
+                解釋來源、例句分級與全站字體大小（測驗中仍可機動切換）
               </p>
             </div>
             <div class="flex items-center gap-2 shrink-0">
@@ -519,36 +519,6 @@ export default {
                     <div class="min-w-0">
                       <div class="ui-control font-black text-emerald-900">${escapeHtml(t.label)}</div>
                       <div class="ui-caption text-mutedText mt-0.5">${escapeHtml(t.desc)}</div>
-                    </div>
-                  </label>
-                `;
-              }).join("")}
-            </div>
-          </div>
-
-          <div class="pt-4 border-t border-stone-100 space-y-2.5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 class="font-serif font-black ui-section-title text-indigoInk flex items-center gap-2">
-                  <i class="fa-solid fa-music text-amber-600"></i> 互動音效風格
-                </h3>
-                <p class="ui-desc text-mutedText mt-0.5">選擇作答、翻卡、抽卡與通關時的音效風格（全站靜音請直接點右上角聲音鈕）</p>
-              </div>
-              <button type="button" id="p-sound-preview-btn" class="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 ui-caption font-black cursor-pointer shrink-0">
-                <i class="fa-solid fa-volume-high mr-1"></i>試聽目前風格
-              </button>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              ${SOUND_STYLES.map((st) => {
-                const isAct = st.key === SoundFX.getStyle();
-                return `
-                  <label class="p-sound-opt flex items-start gap-2.5 p-3 rounded-xl border-2 cursor-pointer transition ${
-                    isAct ? "border-amber-500 bg-amber-50/70" : "border-stone-200 bg-paper hover:border-stone-300"
-                  }">
-                    <input type="radio" name="p-sound-style" value="${st.key}" ${isAct ? "checked" : ""} class="mt-1 accent-amber-600" />
-                    <div class="min-w-0">
-                      <div class="ui-control font-black text-indigoInk">${escapeHtml(st.label)}</div>
-                      <div class="ui-caption text-mutedText mt-0.5">${escapeHtml(st.desc)}</div>
                     </div>
                   </label>
                 `;
@@ -621,7 +591,8 @@ export default {
                 <i class="fa-solid fa-layer-group text-emerald-700"></i> 題庫設定
               </h2>
               <p class="ui-desc text-mutedText mt-0.5">
-                每個題庫（含全系統題庫與各組自訂題庫）皆<strong>獨立計算熟練紀錄</strong>，各自設定熟練門檻（調整即自動儲存）與獨立重置；測驗時可直接選擇題庫。
+                本站記憶單字最重要的設定區，請父母或同學務必了解使用方式。<br>
+                如不清楚請看下方FAQ
               </p>
             </div>
             <div class="flex items-center gap-2 shrink-0">
@@ -925,14 +896,12 @@ export default {
       if (!prefsSummaryEl) return;
       const curExpKey = store?.getDefaultExpSource?.() || "exp1";
       const curSenKey = store?.getDefaultSentenceTier?.() || "low";
-      const curSoundKey = SoundFX.getStyle();
       const curFont = (store?.getFontScale?.() || "standard") === "large" ? "大字護眼" : "標準字";
       const curThemeId = store?.getTheme?.() || getActiveThemeId();
       const themeLabel = THEME_CATALOG.find((t) => t.id === curThemeId)?.shortName || "繪本書院";
       const expLabel = EXP_SOURCES.find((s) => s.key === curExpKey)?.shortLabel || "淺白解釋";
       const senLabel = SENTENCE_TIERS.find((t) => t.key === curSenKey)?.label || "低年級例句";
-      const sndLabel = SOUND_STYLES.find((st) => st.key === curSoundKey)?.shortLabel || "書院風";
-      prefsSummaryEl.textContent = `目前預設：${themeLabel}｜${expLabel}｜${senLabel}｜${sndLabel}｜${curFont}`;
+      prefsSummaryEl.textContent = `目前預設：${themeLabel}｜${expLabel}｜${senLabel}｜${curFont}`;
     };
     const syncPrefsMasterPanel = () => {
       if (prefsBodyEl) prefsBodyEl.classList.toggle("hidden", !prefsPanelOpen);
@@ -1154,37 +1123,6 @@ export default {
         window.showToast?.("已更新個人預設例句分級！", "success");
       };
     });
-
-    // 互動音效風格切換（書院風／闖關風）＋試聽
-    container.querySelectorAll('input[name="p-sound-style"]').forEach((radio) => {
-      radio.onchange = () => {
-        const nextStyle = SoundFX.setStyle(radio.value);
-        container.querySelectorAll(".p-sound-opt").forEach((lbl) => {
-          const checked = lbl.querySelector("input").checked;
-          lbl.classList.toggle("border-amber-500", checked);
-          lbl.classList.toggle("bg-amber-50/70", checked);
-          lbl.classList.toggle("border-stone-200", !checked);
-          lbl.classList.toggle("bg-paper", !checked);
-        });
-        syncPrefsSummary();
-        if (SoundFX.isMuted()) {
-          window.showToast?.(`已切換為「${nextStyle === "arcade" ? "活潑闖關風" : "溫潤書院風"}」（目前已靜音，點右上角可開啟聲音）`, "info");
-        } else {
-          SoundFX.playCorrect();
-          window.showToast?.(`已切換為「${nextStyle === "arcade" ? "活潑闖關風" : "溫潤書院風"}」！`, "success");
-        }
-      };
-    });
-    const soundPreviewBtn = container.querySelector("#p-sound-preview-btn");
-    if (soundPreviewBtn) {
-      soundPreviewBtn.onclick = () => {
-        if (SoundFX.isMuted()) {
-          SoundFX.notifyMutedSpeechAttempt();
-          return;
-        }
-        SoundFX.playVictory();
-      };
-    }
 
     // 介面風格主題切換（繪本書院／青瓷雅韻／粉櫻花語），與頂部頭像選單雙向同步
     const syncThemeRadios = (themeId) => {

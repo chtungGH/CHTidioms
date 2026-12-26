@@ -55,14 +55,14 @@ export default {
           <div class="hero-banner-scrim absolute inset-0 pointer-events-none" style="background: linear-gradient(90deg, rgba(251,246,236,0.96) 0%, rgba(251,246,236,0.89) 44%, rgba(251,246,236,0.16) 68%, rgba(251,246,236,0) 100%);"></div>
           <div class="relative z-10 h-full flex flex-col justify-center p-6 sm:px-9 sm:py-7 max-w-2xl">
             <div class="flex items-center gap-2 mb-2.5">
-              <span class="seal-stamp text-xs px-2.5 py-0.5">四大趣味桌遊</span>
+              <span class="seal-stamp text-xs px-2.5 py-0.5">趣味成語遊戲</span>
               <span class="ui-caption font-bold text-mutedText">闖關累積文豪點數，兌換典藏卡牌</span>
             </div>
             <h1 class="font-serif text-2xl sm:text-3xl font-black text-indigoInk leading-snug tracking-wide">
               成語遊戲工坊
             </h1>
             <p class="ui-desc text-mutedText mt-2 max-w-lg leading-relaxed">
-              透過挑錯字、成語拼字、縱橫填字與主題缺字四大互動遊戲輕鬆記成語，玩完就能拿點數去抽收藏卡！
+              透過挑錯字、成語拼字、縱橫填字、主題缺字與字海尋寶等互動遊戲輕鬆記成語，玩完就能拿點數去抽收藏卡！
             </p>
           </div>
         </section>
@@ -159,36 +159,43 @@ export default {
               </div>
             </div>
 
-            <!-- 遊戲 5：漢字字海尋寶（Word Search） -->
-            <div class="md:col-span-2 academy-card academy-card-hover p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 border-t-4 border-t-[#6E4B9E]">
-              <div class="space-y-1.5 max-w-xl">
-                <div class="flex items-center gap-2.5">
+            <!-- 遊戲 5：字海尋寶（Word Search） -->
+            <div class="academy-card academy-card-hover p-5 sm:p-6 flex flex-col justify-between border-t-4 border-t-[#6E4B9E]">
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-3">
                   <span class="w-11 h-11 rounded-xl bg-purple-100 text-purple-800 flex items-center justify-center text-xl shrink-0"><i class="fa-solid fa-compass"></i></span>
-                  <div>
-                    <div class="flex flex-wrap items-center gap-2">
-                      <h2 class="font-serif ui-section-title font-black text-indigoInk">漢字字海尋寶（Word Search）</h2>
-                      ${store?.renderDailyCapPillHtml?.("game", { compact: true }) || ""}
-                    </div>
-                    <p class="ui-desc text-mutedText mt-0.5">8 方向拖曳連線尋寶！支援「🧠 用解釋找成語」、「👀 看成語找字」與「📖 情境例句克漏字」三種視角即時切換。</p>
+                  <div class="flex flex-wrap items-center justify-end gap-1.5">
+                    ${store?.renderDailyCapPillHtml?.("game", { compact: true }) || ""}
                   </div>
                 </div>
+                <h2 class="font-serif ui-section-title font-black text-indigoInk">字海尋寶（Word Search）</h2>
+                <p class="ui-desc text-mutedText mt-1.5">8 方向拖曳連線尋寶！支援「🧠 用解釋找成語」、「👀 看成語找字」與「📖 情境例句克漏字」三種視角即時切換。</p>
               </div>
-              <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
-                <select id="g-ws-level-sel" class="bg-paper border border-[#DFD2BC] rounded-xl px-3 py-2.5 ui-control font-bold text-inkText cursor-pointer">
-                  <option value="ALL">難度：全部分級</option>
-                  ${IDIOM_LEVELS.map((lv) => `<option value="${lv.key}">${lv.label}（${lv.key}）</option>`).join("")}
-                </select>
-                <select id="g-ws-mode-sel" class="bg-paper border border-[#DFD2BC] rounded-xl px-3 py-2.5 ui-control font-bold text-inkText cursor-pointer">
-                  <option value="meaning">🧠 用解釋找成語</option>
-                  <option value="idiom">👀 看成語找字</option>
-                  <option value="cloze">📖 看例句克漏字</option>
-                </select>
-                <div class="grid grid-cols-3 gap-1.5">
-                  <button type="button" id="g-start-ws-easy" class="py-2.5 px-3 rounded-xl bg-jade hover:brightness-105 text-white text-xs font-black shadow-sm cursor-pointer btn-storybook">8×8 入門</button>
-                  <button type="button" id="g-start-ws-medium" class="py-2.5 px-3 rounded-xl bg-indigoInk hover:bg-indigoLight text-white text-xs font-black shadow-sm cursor-pointer btn-storybook">10×10 標準</button>
-                  <button type="button" id="g-start-ws-hard" class="py-2.5 px-3 rounded-xl bg-cinnabar hover:bg-cinnabarHover text-white text-xs font-black shadow-sm cursor-pointer btn-storybook">12×12 大師</button>
+              <div class="mt-5 space-y-2.5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <select id="g-ws-level-sel" class="w-full bg-paper border border-[#DFD2BC] rounded-xl px-3 py-2.5 ui-control font-bold text-inkText cursor-pointer">
+                    <option value="ALL">難度：全部分級</option>
+                    ${IDIOM_LEVELS.map((lv) => `<option value="${lv.key}">${lv.label}（${lv.key}）</option>`).join("")}
+                  </select>
+                  <select id="g-ws-mode-sel" class="w-full bg-paper border border-[#DFD2BC] rounded-xl px-3 py-2.5 ui-control font-bold text-inkText cursor-pointer">
+                    <option value="meaning">🧠 用解釋找成語</option>
+                    <option value="idiom">👀 看成語找字</option>
+                    <option value="cloze">📖 看例句克漏字</option>
+                  </select>
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                  <button type="button" id="g-start-ws-easy" class="py-2.5 px-2 rounded-xl bg-jade hover:brightness-105 text-white text-xs font-black shadow-sm cursor-pointer btn-storybook">8×8 入門</button>
+                  <button type="button" id="g-start-ws-medium" class="py-2.5 px-2 rounded-xl bg-indigoInk hover:bg-indigoLight text-white text-xs font-black shadow-sm cursor-pointer btn-storybook">10×10 標準</button>
+                  <button type="button" id="g-start-ws-hard" class="py-2.5 px-2 rounded-xl bg-cinnabar hover:bg-cinnabarHover text-white text-xs font-black shadow-sm cursor-pointer btn-storybook">12×12 大師</button>
                 </div>
               </div>
+            </div>
+
+            <!-- 預留空位：敬請期待新遊戲 -->
+            <div class="rounded-[24px] border-2 border-dashed border-[#DFD2BC] bg-paper/50 p-5 sm:p-6 flex flex-col items-center justify-center text-center gap-2 min-h-[220px]">
+              <span class="w-11 h-11 rounded-xl bg-stone-200/70 text-mutedText flex items-center justify-center text-xl"><i class="fa-solid fa-sparkles"></i></span>
+              <h2 class="font-serif ui-section-title font-black text-mutedText">全新遊戲準備中</h2>
+              <p class="ui-desc text-mutedText/80 max-w-xs">敬請期待下一款趣味成語互動遊戲！</p>
             </div>
           </div>
 
@@ -2004,7 +2011,7 @@ export default {
       await initRound();
     };
 
-    // ==================== 遊戲 5：漢字字海尋寶（Word Search） ====================
+    // ==================== 遊戲 5：字海尋寶（Word Search） ====================
     const startWordSearchGame = async (presetKey = "medium", levelFilter = "ALL", initialClueMode = "meaning") => {
       const menu = container.querySelector("#g-game-menu");
       const stage = container.querySelector("#g-game-stage");
@@ -2086,7 +2093,7 @@ export default {
         stage.innerHTML = `
           <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#EFE6D6]">
             <div>
-              <h3 class="font-serif font-black text-lg text-indigoInk">🔍 漢字字海尋寶（${escapeHtml(puzzle.preset.label)}）</h3>
+              <h3 class="font-serif font-black text-lg text-indigoInk">🔍 字海尋寶（${escapeHtml(puzzle.preset.label)}）</h3>
               <p class="text-xs text-mutedText">已找到 <strong class="text-jade">${foundIds.size} / ${words.length}</strong> 則成語・拖曳或點擊頭尾 4 字連線</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
