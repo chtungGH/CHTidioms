@@ -6,6 +6,8 @@ import {
   getLevelMeta,
   resolveIdiomExplanation,
   speakZhTW,
+  formatSpeechRateLabel,
+  getSpeechRate,
   escapeHtml
 } from "../../assets/js/firebaseConfig.js";
 import { isTrialMode } from "../../assets/js/accessGate.js";
@@ -304,9 +306,15 @@ export default {
                 </div>
 
                 <div class="flex items-center justify-between gap-1.5 pt-2 border-t border-stone-100">
-                  <button type="button" data-speak="${escapeHtml(item.Cidioms)}" data-zhuyin="${escapeHtml(item.注音 || "")}" data-idiom="${escapeHtml(item.Cidioms)}" class="fc-speak speak-btn px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigoInk text-xs font-bold cursor-pointer">
-                    <i class="fa-solid fa-volume-high mr-1"></i>發音
-                  </button>
+                  <div class="flex items-center gap-1">
+                    <button type="button" data-speak="${escapeHtml(item.Cidioms)}" data-zhuyin="${escapeHtml(item.注音 || "")}" data-idiom="${escapeHtml(item.Cidioms)}" class="fc-speak speak-btn px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigoInk text-xs font-bold cursor-pointer">
+                      <i class="fa-solid fa-volume-high mr-1"></i>發音
+                    </button>
+                    <button type="button" data-speech-rate-toggle class="px-1.5 py-1.5 rounded-lg bg-white hover:bg-stone-50 border border-stone-200 text-indigoInk text-[11px] font-black font-mono cursor-pointer" title="${getSpeechRate() < 1.0 ? "目前為慢速 0.8×，點擊切回標準 1.0×" : "目前為標準 1.0×，點擊切換慢速 0.8×"}">${formatSpeechRateLabel()}</button>
+                    <button type="button" data-report-pronunciation data-idiom="${escapeHtml(item.Cidioms)}" data-id-key="${escapeHtml(item._idKey || item.ID || "")}" data-zhuyin="${escapeHtml(item.注音 || "")}" class="px-1.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-[11px] font-bold cursor-pointer" title="回報發音有誤" aria-label="回報發音有誤">
+                      <i class="fa-regular fa-flag"></i>
+                    </button>
+                  </div>
                   <div class="flex items-center gap-1.5">
                     <button type="button" data-detail-idx="${idx}" class="fc-detail-btn px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-xs font-black cursor-pointer">
                       <i class="fa-solid fa-magnifying-glass-plus mr-1"></i>詳解
@@ -335,9 +343,15 @@ export default {
                 </div>
 
                 <div class="pt-2 border-t border-white/15 flex items-center justify-between gap-1.5 shrink-0">
-                  <button type="button" data-speak="${escapeHtml(item.Cidioms)}" data-zhuyin="${escapeHtml(item.注音 || "")}" data-idiom="${escapeHtml(item.Cidioms)}" class="fc-speak speak-btn px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer">
-                    <i class="fa-solid fa-volume-high mr-1"></i>發音
-                  </button>
+                  <div class="flex items-center gap-1">
+                    <button type="button" data-speak="${escapeHtml(item.Cidioms)}" data-zhuyin="${escapeHtml(item.注音 || "")}" data-idiom="${escapeHtml(item.Cidioms)}" class="fc-speak speak-btn px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer">
+                      <i class="fa-solid fa-volume-high mr-1"></i>發音
+                    </button>
+                    <button type="button" data-speech-rate-toggle class="px-1.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white text-[11px] font-black font-mono cursor-pointer" title="${getSpeechRate() < 1.0 ? "目前為慢速 0.8×，點擊切回標準 1.0×" : "目前為標準 1.0×，點擊切換慢速 0.8×"}">${formatSpeechRateLabel()}</button>
+                    <button type="button" data-report-pronunciation data-idiom="${escapeHtml(item.Cidioms)}" data-id-key="${escapeHtml(item._idKey || item.ID || "")}" data-zhuyin="${escapeHtml(item.注音 || "")}" class="px-1.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-amber-200 text-[11px] font-bold cursor-pointer" title="回報發音有誤" aria-label="回報發音有誤">
+                      <i class="fa-regular fa-flag"></i>
+                    </button>
+                  </div>
                   <button type="button" data-detail-idx="${idx}" class="fc-detail-btn px-3.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-indigoInk text-xs sm:text-sm font-black shadow-sm cursor-pointer">
                     <i class="fa-solid fa-magnifying-glass-plus mr-1"></i>詳解
                   </button>

@@ -10,11 +10,175 @@ const idiomZhuyinMap = new Map();
 
 // 預錄／雲端合成 MP3 音檔對照表（由 assets/audio/manifest.json 載入）
 const AUDIO_MANIFEST_URL = "./assets/audio/manifest.json";
+const SPEECH_RATE_STORAGE_KEY = "chtidiom_speech_rate";
+const ALLOWED_SPEECH_RATES = [0.8, 1.0];
 const idiomAudioMap = new Map();
 let audioManifestVersion = "";
 let audioManifestPromise = null;
 let currentAudio = null;
 let activePlaySeq = 0;
+let speechControlsBound = false;
+
+export function getSpeechRate() {
+  try {
+    const raw = Number(window.localStorage?.getItem(SPEECH_RATE_STORAGE_KEY));
+    if (ALLOWED_SPEECH_RATES.includes(raw)) return raw;
+  } catch {}
+  return 1.0;
+}
+
+export function formatSpeechRateLabel(rate = getSpeechRate()) {
+  const num = Number(rate) || 1.0;
+  return `${num.toFixed(1)}×`;
+}
+
+export function syncSpeechRateButtons() {
+  if (typeof document === "undefined") return;
+  const label = formatSpeechRateLabel(getSpeechRate());
+  const isSlow = getSpeechRate() < 1.0;
+  document.querySelectorAll("[data-speech-rate-toggle]").forEach((btn) => {
+    btn.textContent = label;
+    btn.setAttribute("title", isSlow ? "目前為慢速 0.8×，點擊切回標準 1.0×" : "目前為標準 1.0×，點擊切換慢速 0.8×");
+    btn.setAttribute("aria-label", `語速 ${label}，點擊切換`);
+  });
+}
+
+export function setSpeechRate(rate) {
+  const target = Number(rate) < 0.95 ? 0.8 : 1.0;
+  try {
+    window.localStorage?.setItem(SPEECH_RATE_STORAGE_KEY, String(target));
+  } catch {}
+  if (currentAudio) {
+    try { currentAudio.playbackRate = target; } catch {}
+  }
+  syncSpeechRateButtons();
+  return target;
+}
+
+export function toggleSpeechRate() {
+  const next = getSpeechRate() < 0.95 ? 1.0 : 0.8;
+  setSpeechRate(next);
+  window.showToast?.(next < 1.0 ? "語速已切換為慢速 0.8×" : "語速已切換為標準 1.0×", "info");
+  return next;
+}
+
+function escapeModalHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function openPronunciationReportModal({ idiom = "", idKey = "", zhuyin = "" } = {}) {
+  const cleanIdiom = String(idiom || "").trim();
+  if (!cleanIdiom || typeof document === "undefined") return;
+
+  const existing = document.getElementById("pronunciation-report-modal");
+  if (existing) existing.remove();
+
+  const audioUrl = lookupIdiomAudioUrl(cleanIdiom) || "";
+  const modal = document.createElement("div");
+  modal.id = "pronunciation-report-modal";
+  modal.className = "fixed inset-0 z-[9999] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4";
+  modal.innerHTML = `
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-[#DFD2BC] overflow-hidden">
+      <div class="flex items-center justify-between px-4 py-3 bg-[#FCF9F3] border-b border-[#EFE6D6]">
+        <div class="font-serif font-black text-sm sm:text-base text-indigoInk">
+          <i class="fa-solid fa-flag text-amber-600 mr-1.5"></i>回報發音有誤
+        </div>
+        <button type="button" data-close-pr-modal class="w-7 h-7 rounded-lg bg-stone-100 hover:bg-stone-200 text-inkText font-black cursor-pointer" aria-label="關閉">✕</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs sm:text-sm">
+        <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200 space-y-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-serif font-black text-base text-indigoInk">${escapeModalHtml(cleanIdiom)}</span>
+            ${idKey ? `<span class="px-2 py-0.5 rounded bg-white border border-amber-200 text-[11px] font-mono text-amber-900">${escapeModalHtml(idKey)}</span>` : ""}
+          </div>
+          ${zhuyin ? `<div class="text-xs font-bold text-mutedText">注音：${escapeModalHtml(zhuyin)}</div>` : ""}
+        </div>
+        <label class="block space-y-1">
+          <span class="font-bold text-inkText text-xs">補充說明（選填，例如哪個字唸錯、正確讀音）</span>
+          <textarea id="pr-report-note" rows="3" maxlength="300" placeholder="例如：「${escapeModalHtml(cleanIdiom.slice(0, 1))}」應讀作…" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigoInk/30"></textarea>
+        </label>
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button type="button" data-close-pr-modal class="px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs font-bold text-inkText cursor-pointer">取消</button>
+          <button type="button" id="pr-report-submit" class="px-4 py-2 rounded-xl bg-indigoInk hover:bg-indigoLight text-white text-xs font-black cursor-pointer">送出回報</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const close = () => modal.remove();
+  modal.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (e.target === modal || e.target.closest("[data-close-pr-modal]")) close();
+  });
+
+  const submitBtn = modal.querySelector("#pr-report-submit");
+  submitBtn.onclick = async () => {
+    submitBtn.disabled = true;
+    submitBtn.textContent = "送出中...";
+    const note = String(modal.querySelector("#pr-report-note")?.value || "").trim();
+    const payload = {
+      type: "pronunciation",
+      idiom: cleanIdiom,
+      idKey: String(idKey || "").trim(),
+      zhuyin: String(zhuyin || "").trim(),
+      audioUrl,
+      note,
+      pageHash: String(window.location?.hash || ""),
+      createdAt: new Date().toISOString(),
+      timestamp: Date.now()
+    };
+
+    try {
+      const fb = window.firebase;
+      if (fb?.apps?.length && fb.database) {
+        await fb.database().ref("feedback").push(payload);
+      } else {
+        throw new Error("firebase unavailable");
+      }
+      window.showToast?.("已收到發音回報，謝謝你！", "success");
+      close();
+    } catch (err) {
+      console.warn("[Speech] 發音回報寫入失敗:", err);
+      window.showToast?.("回報送出失敗，請稍後再試", "warn");
+      submitBtn.disabled = false;
+      submitBtn.textContent = "送出回報";
+    }
+  };
+
+  document.body.appendChild(modal);
+}
+
+function initSpeechControlsDelegation() {
+  if (speechControlsBound || typeof document === "undefined") return;
+  speechControlsBound = true;
+  document.addEventListener(
+    "click",
+    (e) => {
+      const rateBtn = e.target?.closest?.("[data-speech-rate-toggle]");
+      if (rateBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleSpeechRate();
+        return;
+      }
+      const reportBtn = e.target?.closest?.("[data-report-pronunciation]");
+      if (reportBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        openPronunciationReportModal({
+          idiom: reportBtn.getAttribute("data-idiom") || "",
+          idKey: reportBtn.getAttribute("data-id-key") || "",
+          zhuyin: reportBtn.getAttribute("data-zhuyin") || ""
+        });
+      }
+    },
+    true
+  );
+}
 
 function ensureAudioManifestLoaded() {
   if (audioManifestPromise) return audioManifestPromise;
@@ -40,6 +204,7 @@ function ensureAudioManifestLoaded() {
 
 if (typeof window !== "undefined") {
   ensureAudioManifestLoaded();
+  initSpeechControlsDelegation();
 }
 
 export function stopAllSpeech() {
@@ -174,7 +339,8 @@ function speakWithBrowserTTS(clean, opts) {
     return;
   }
 
-  const rate = Number(opts.rate) || 0.88;
+  const reqRate = Number(opts.rate);
+  const rate = Number.isFinite(reqRate) && reqRate > 0 ? reqRate : getSpeechRate();
   const speakable = prepareSpeechText(clean, opts);
 
   try {
@@ -224,9 +390,10 @@ export function speakZhTW(text, optionsOrRate = 0.88) {
     try {
       const audio = new Audio(audioUrl);
       const reqRate = Number(opts.rate);
-      if (Number.isFinite(reqRate) && reqRate > 0 && reqRate !== 0.88) {
-        audio.playbackRate = Math.min(1.5, Math.max(0.6, reqRate));
-      }
+      const effectiveRate = Number.isFinite(reqRate) && reqRate > 0 && reqRate !== 0.88
+        ? reqRate
+        : getSpeechRate();
+      audio.playbackRate = Math.min(1.5, Math.max(0.6, effectiveRate));
       currentAudio = audio;
       audio.onended = () => {
         if (currentAudio === audio) currentAudio = null;

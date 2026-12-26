@@ -5,11 +5,15 @@ import "https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js";
 import "https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js";
 export {
   speakZhTW,
+  getSpeechRate,
+  setSpeechRate,
+  toggleSpeechRate,
+  formatSpeechRateLabel,
   registerIdiomZhuyinBank,
   lookupIdiomZhuyin,
   zhuyinToSpeakableText,
   prepareSpeechText
-} from "./zhuyinSpeech.js?v=20261224";
+} from "./zhuyinSpeech.js?v=20261227";
 
 export const FIREBASE_CONFIG = {
   databaseURL: "https://chtidioms-default-rtdb.asia-southeast1.firebasedatabase.app/",

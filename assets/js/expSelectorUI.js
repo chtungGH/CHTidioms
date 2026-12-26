@@ -6,9 +6,11 @@ import {
   IDIOM_LEVELS,
   SENTENCE_TIERS,
   escapeHtml,
+  formatSpeechRateLabel,
   getExpSourceMeta,
   getSentenceTierMeta,
   getSentencesByTier,
+  getSpeechRate,
   parseIdiomTypos,
   resolveIdiomExplanation
 } from "./firebaseConfig.js";
@@ -103,15 +105,34 @@ export function renderIdiomDetailCardHtml(item, activeExpKey, prefixId = "detail
           <span class="text-xs font-bold text-mutedText">${escapeHtml(item.注音 || "")}</span>
           ${item.結構 && item.結構 !== "一般" ? `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-black">${escapeHtml(item.結構)}</span>` : ""}
         </div>
-        <button
-          type="button"
-          data-speak="${escapeHtml(item.Cidioms)}"
-          data-zhuyin="${escapeHtml(item.注音 || "")}"
-          data-idiom="${escapeHtml(item.Cidioms)}"
-          class="speak-btn px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigoInk text-xs font-bold cursor-pointer"
-        >
-          <i class="fa-solid fa-volume-high mr-1"></i>朗讀成語
-        </button>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            data-speak="${escapeHtml(item.Cidioms)}"
+            data-zhuyin="${escapeHtml(item.注音 || "")}"
+            data-idiom="${escapeHtml(item.Cidioms)}"
+            class="speak-btn px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigoInk text-xs font-bold cursor-pointer"
+          >
+            <i class="fa-solid fa-volume-high mr-1"></i>朗讀成語
+          </button>
+          <button
+            type="button"
+            data-speech-rate-toggle
+            class="px-2 py-1 rounded-lg bg-white hover:bg-stone-50 border border-stone-300 text-indigoInk text-[11px] font-black font-mono cursor-pointer"
+            title="${getSpeechRate() < 1.0 ? "目前為慢速 0.8×，點擊切回標準 1.0×" : "目前為標準 1.0×，點擊切換慢速 0.8×"}"
+          >${formatSpeechRateLabel()}</button>
+          <button
+            type="button"
+            data-report-pronunciation
+            data-idiom="${escapeHtml(item.Cidioms)}"
+            data-id-key="${escapeHtml(item._idKey || item.ID || "")}"
+            data-zhuyin="${escapeHtml(item.注音 || "")}"
+            class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] font-bold cursor-pointer"
+            title="發現這個成語讀音不正確？點此一鍵回報"
+          >
+            <i class="fa-regular fa-flag mr-0.5"></i>回報發音
+          </button>
+        </div>
       </div>
 
       <!-- 當場快速切換 4 種解釋來源按鈕列 -->

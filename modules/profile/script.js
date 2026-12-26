@@ -650,11 +650,14 @@ export default {
           <!-- 第二區：自訂題庫（最多 10 組，各組上限 100 則，純自選） -->
           <div class="space-y-3.5 pt-1">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <h3 class="font-serif font-black text-base sm:text-lg text-indigoInk flex items-center gap-1.5">
                   <i class="fa-solid fa-folder-open text-indigoInk"></i> 自訂題庫
                 </h3>
                 <span id="p-custom-count-badge" class="px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigoInk text-xs font-black">1/${MAX_BATCH_GROUPS} 組</span>
+                <button type="button" id="p-custom-lib-guide-btn" class="px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-black transition cursor-pointer inline-flex items-center gap-1">
+                  <i class="fa-regular fa-image"></i> 使用說明圖
+                </button>
               </div>
               <span class="text-xs text-mutedText">單一自訂題庫上限 ${MAX_ITEMS_PER_BATCH} 則，各自獨立計算熟練進度</span>
             </div>
@@ -1567,6 +1570,42 @@ export default {
       window.showToast?.("已重置「全系統題庫」的熟練紀錄！", "info");
       renderSystemLibrarySection();
     };
+
+    // ----- 第二區：自訂題庫使用說明圖燈箱 -----
+    const CUSTOM_LIB_GUIDE_IMG_URL = "https://pub-8068350dc91b42288e4811973599c2e4.r2.dev/Illustpicture/CHTidiom/CHTIDIOMS%E8%87%AA%E8%A8%82%E9%A1%8C%E5%BA%AB%E8%AA%AA%E6%98%8E.jpeg";
+    const guideBtn = container.querySelector("#p-custom-lib-guide-btn");
+    if (guideBtn) {
+      guideBtn.onclick = () => {
+        const existing = document.getElementById("p-custom-lib-guide-modal");
+        if (existing) existing.remove();
+        const modal = document.createElement("div");
+        modal.id = "p-custom-lib-guide-modal";
+        modal.className = "fixed inset-0 z-[9999] bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6";
+        modal.innerHTML = `
+          <div class="relative w-full max-w-4xl max-h-[92vh] bg-white rounded-2xl shadow-2xl border border-[#DFD2BC] overflow-hidden flex flex-col">
+            <div class="flex items-center justify-between gap-2 px-4 py-3 bg-[#FCF9F3] border-b border-[#EFE6D6]">
+              <div class="font-serif font-black text-sm sm:text-base text-indigoInk flex items-center gap-2">
+                <i class="fa-regular fa-image text-amber-700"></i> 自訂題庫使用說明
+              </div>
+              <div class="flex items-center gap-2">
+                <a href="${CUSTOM_LIB_GUIDE_IMG_URL}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-white border border-stone-300 hover:bg-stone-50 text-xs font-bold text-indigoInk">
+                  <i class="fa-solid fa-arrow-up-right-from-square mr-1"></i>另開原圖
+                </a>
+                <button type="button" data-close-guide class="w-8 h-8 rounded-lg bg-stone-100 hover:bg-stone-200 text-inkText font-black cursor-pointer" aria-label="關閉">✕</button>
+              </div>
+            </div>
+            <div class="p-2 sm:p-4 overflow-auto bg-[#F8F6F1] flex items-center justify-center">
+              <img src="${CUSTOM_LIB_GUIDE_IMG_URL}" alt="成語文豪學院自訂題庫使用說明" class="max-w-full h-auto rounded-xl shadow-sm" />
+            </div>
+          </div>
+        `;
+        const close = () => modal.remove();
+        modal.addEventListener("click", (e) => {
+          if (e.target === modal || e.target.closest("[data-close-guide]")) close();
+        });
+        document.body.appendChild(modal);
+      };
+    }
 
     // ----- 第二區：自訂題庫（三合一加入面板：快速連打 Enter ｜ 批次貼上 ｜ 條件與錯題批加） -----
     let activePickerTab = "quick"; // "quick" | "paste" | "batch"
