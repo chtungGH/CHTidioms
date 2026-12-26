@@ -144,16 +144,16 @@ export default {
               class="lobby-enter-btn group academy-card academy-card-hover p-5 sm:p-6 flex flex-col justify-between border-t-4 ${slot.topBorder} cursor-pointer text-left focus:outline-none focus:ring-2 focus:ring-cinnabar/40"
             >
               <div>
-                <div class="flex items-center justify-between gap-2 mb-3.5">
-                  <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+                  <div class="flex items-center gap-2 min-w-0 shrink-0">
                     <span class="w-9 h-9 rounded-xl ${slot.iconBg} flex items-center justify-center text-base shrink-0">
                       <i class="fa-solid ${slot.icon}"></i>
                     </span>
-                    <span class="px-2.5 py-0.5 rounded-full ui-caption font-black ${slot.badgeClass}">${slot.badge}</span>
+                    <span class="px-2.5 py-0.5 rounded-full ui-caption font-black whitespace-nowrap shrink-0 ${slot.badgeClass}">${slot.badge}</span>
                   </div>
-                  <div class="flex items-center gap-1.5">
-                    ${slot.wrongPool ? `<button type="button" id="lobby-wrong-${slot.target}" data-open-wrong-pool="${slot.wrongPool}" title="點擊查看錯題本清單" class="hidden px-2 py-0.5 rounded-full ui-caption font-black bg-rose-100 hover:bg-rose-200 text-cinnabar border border-rose-200 transition cursor-pointer">錯題 0</button>` : ""}
-                    <span id="lobby-stat-${slot.target}-${slot.quickGame || "main"}" class="px-2.5 py-0.5 rounded-full ui-caption font-bold bg-paperDark text-indigoInk border border-[#E5D9C4]">0 ${slot.statUnit}</span>
+                  <div class="flex flex-wrap items-center justify-end gap-1.5">
+                    ${slot.wrongPool ? `<button type="button" id="lobby-wrong-${slot.target}" data-open-wrong-pool="${slot.wrongPool}" title="點擊查看錯題本清單" class="hidden px-2 py-0.5 rounded-full ui-caption font-black whitespace-nowrap shrink-0 bg-rose-100 hover:bg-rose-200 text-cinnabar border border-rose-200 transition cursor-pointer">錯題 0</button>` : ""}
+                    <span id="lobby-stat-${slot.target}-${slot.quickGame || "main"}" class="px-2.5 py-0.5 rounded-full ui-caption font-bold whitespace-nowrap shrink-0 bg-paperDark text-indigoInk border border-[#E5D9C4]">0 ${slot.statUnit}</span>
                   </div>
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
