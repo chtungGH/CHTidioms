@@ -66,13 +66,14 @@ import { printIdiomListA4 } from "../../assets/js/printSheet.js";
 import { loadLearningLog, getCachedLearningLog } from "../../assets/js/learningLog.js";
 import { mountGrowthReport } from "../../assets/js/growthChartUI.js";
 import { THEME_CATALOG, getHeroBannerUrl, getActiveThemeId, applyTheme } from "../../assets/js/themes.js?v=20261208g";
+import { SHARED_AVATARS, getSharedAvatarList } from "https://pub-8068350dc91b42288e4811973599c2e4.r2.dev/Avatar/sharedAvatar.js?v=20261226a";
 
-const FALLBACK_AVATARS = [
-  { id: "AV01", name: "青龍", category: "神獸", imageUrl: "" },
-  { id: "AV02", name: "白虎", category: "神獸", imageUrl: "" },
-  { id: "AV03", name: "朱雀", category: "神獸", imageUrl: "" },
-  { id: "AV04", name: "玄武", category: "神獸", imageUrl: "" }
-];
+const FALLBACK_AVATARS = SHARED_AVATARS.map((a) => ({
+  id: a.id,
+  name: a.AvatarName || a.id,
+  category: a.category,
+  imageUrl: a.imageUrl
+}));
 
 const EXP_PROFILE_SUBTITLES = {
   exp1: "學前及低年級解釋",
@@ -1250,7 +1251,7 @@ export default {
     };
 
     const renderStackedAvatars = () => {
-      const currentAv = store?.getState?.()?.profile?.avatarId || "AV01";
+      const currentAv = store?.getState?.()?.profile?.avatarId || "A_Avatar01";
       const currentObj = avatars.find((a) => a.id === currentAv) || avatars[0];
       const preview = container.querySelector("#p-avatar-preview");
       if (currentObj?.imageUrl) {
@@ -1370,13 +1371,20 @@ export default {
         }
       }).then((rawAvatars) => {
         if (rawAvatars && typeof rawAvatars === "object") {
-          const list = Object.entries(rawAvatars).map(([k, v]) => ({
+          const rawList = Object.entries(rawAvatars).map(([k, v]) => ({
             id: v.id || k,
+            AvatarName: v.AvatarName || v.name || k,
             name: v.AvatarName || v.name || k,
             category: v.category || "精選",
             imageUrl: normalizeAvatarImgUrl(v.imageUrl || "")
           }));
-          if (list.length > 0) avatars = list;
+          const normalized = getSharedAvatarList({ avatars: rawList }).map((v) => ({
+            id: v.id,
+            name: v.AvatarName || v.name || v.id,
+            category: v.category || "精選",
+            imageUrl: normalizeAvatarImgUrl(v.imageUrl || "")
+          }));
+          if (normalized.length > 0) avatars = normalized;
         }
         renderStackedAvatars();
       }).catch(() => renderStackedAvatars());
